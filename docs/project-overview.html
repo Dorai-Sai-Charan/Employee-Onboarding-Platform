@@ -1,0 +1,808 @@
+<title>CAP-20 — Employee Onboarding &amp; Access Provisioning Platform</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  @font-face {
+    font-family: "system-serif-fallback";
+    src: local("Iowan Old Style");
+  }
+
+  :root {
+    --ink: #12161d;
+    --muted: rgba(18, 22, 29, 0.64);
+    --faint: rgba(18, 22, 29, 0.42);
+    --paper: #eef0ec;
+    --raised: #ffffff;
+    --line: rgba(18, 22, 29, 0.13);
+    --line-strong: rgba(18, 22, 29, 0.24);
+    --accent: #8a5f2a;
+    --accent-soft: rgba(138, 95, 42, 0.10);
+    --accent-line: rgba(138, 95, 42, 0.35);
+    --structural: #2f5a56;
+    --structural-soft: rgba(47, 90, 86, 0.09);
+    --success: #2f6b41;
+    --success-soft: rgba(47, 107, 65, 0.12);
+    --warning: #a86a12;
+    --warning-soft: rgba(168, 106, 18, 0.13);
+    --critical: #9c3232;
+    --critical-soft: rgba(156, 50, 50, 0.11);
+
+    --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --font-body: "Seravek", "Gill Sans Nova", "Segoe UI", Calibri, "Noto Sans", sans-serif;
+    --font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #edeee9;
+      --muted: rgba(237, 238, 233, 0.66);
+      --faint: rgba(237, 238, 233, 0.44);
+      --paper: #12161a;
+      --raised: #1a2027;
+      --line: rgba(237, 238, 233, 0.14);
+      --line-strong: rgba(237, 238, 233, 0.26);
+      --accent: #d8a862;
+      --accent-soft: rgba(216, 168, 98, 0.12);
+      --accent-line: rgba(216, 168, 98, 0.4);
+      --structural: #7bb3ad;
+      --structural-soft: rgba(123, 179, 173, 0.12);
+      --success: #74c288;
+      --success-soft: rgba(116, 194, 136, 0.14);
+      --warning: #e3a83f;
+      --warning-soft: rgba(227, 168, 63, 0.14);
+      --critical: #e2857d;
+      --critical-soft: rgba(226, 133, 125, 0.13);
+    }
+  }
+  :root[data-theme="dark"] {
+    --ink: #edeee9;
+    --muted: rgba(237, 238, 233, 0.66);
+    --faint: rgba(237, 238, 233, 0.44);
+    --paper: #12161a;
+    --raised: #1a2027;
+    --line: rgba(237, 238, 233, 0.14);
+    --line-strong: rgba(237, 238, 233, 0.26);
+    --accent: #d8a862;
+    --accent-soft: rgba(216, 168, 98, 0.12);
+    --accent-line: rgba(216, 168, 98, 0.4);
+    --structural: #7bb3ad;
+    --structural-soft: rgba(123, 179, 173, 0.12);
+    --success: #74c288;
+    --success-soft: rgba(116, 194, 136, 0.14);
+    --warning: #e3a83f;
+    --warning-soft: rgba(227, 168, 63, 0.14);
+    --critical: #e2857d;
+    --critical-soft: rgba(226, 133, 125, 0.13);
+  }
+  :root[data-theme="light"] {
+    --ink: #12161d;
+    --muted: rgba(18, 22, 29, 0.64);
+    --faint: rgba(18, 22, 29, 0.42);
+    --paper: #eef0ec;
+    --raised: #ffffff;
+    --line: rgba(18, 22, 29, 0.13);
+    --line-strong: rgba(18, 22, 29, 0.24);
+    --accent: #8a5f2a;
+    --accent-soft: rgba(138, 95, 42, 0.10);
+    --accent-line: rgba(138, 95, 42, 0.35);
+    --structural: #2f5a56;
+    --structural-soft: rgba(47, 90, 86, 0.09);
+    --success: #2f6b41;
+    --success-soft: rgba(47, 107, 65, 0.12);
+    --warning: #a86a12;
+    --warning-soft: rgba(168, 106, 18, 0.13);
+    --critical: #9c3232;
+    --critical-soft: rgba(156, 50, 50, 0.11);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { animation: none !important; transition: none !important; }
+  }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.6;
+  }
+
+  h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; color: var(--ink); }
+  a { color: var(--accent); }
+  code, .mono { font-family: var(--font-mono); }
+
+  /* ---------- Masthead ---------- */
+  .masthead {
+    border-bottom: 1px solid var(--line);
+    padding: 3.2rem 2rem 2.4rem;
+    background:
+      radial-gradient(ellipse 900px 400px at 15% -20%, var(--accent-soft), transparent 60%),
+      var(--paper);
+  }
+  .masthead-inner { max-width: 920px; margin: 0 auto; }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+  }
+  .eyebrow::before {
+    content: "";
+    display: inline-block;
+    width: 1.6em;
+    height: 1px;
+    background: var(--accent-line);
+  }
+  .masthead h1 {
+    font-size: clamp(1.8rem, 4vw, 2.7rem);
+    margin: 0.5rem 0 0.6rem;
+    line-height: 1.15;
+  }
+  .masthead .dek {
+    font-size: 1.05rem;
+    color: var(--muted);
+    max-width: 62ch;
+    margin: 0 0 1.6rem;
+  }
+  .snapshot {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .snapshot dl { margin: 0; background: var(--raised); padding: 0.85rem 1rem; }
+  .snapshot dt {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--faint);
+    margin-bottom: 0.3rem;
+  }
+  .snapshot dd { margin: 0; font-size: 0.9rem; }
+
+  /* ---------- Page frame ---------- */
+  .frame {
+    max-width: 1180px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 3rem;
+    padding: 2.6rem 2rem 6rem;
+  }
+  nav.toc {
+    align-self: start;
+    position: sticky;
+    top: 1.6rem;
+    font-size: 0.86rem;
+  }
+  nav.toc .toc-label {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--faint);
+    margin-bottom: 0.75rem;
+  }
+  nav.toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
+  nav.toc li a {
+    display: block;
+    padding: 0.32rem 0 0.32rem 0.85rem;
+    margin-left: -1px;
+    border-left: 1px solid transparent;
+    color: var(--muted);
+    text-decoration: none;
+  }
+  nav.toc li a:hover { color: var(--ink); }
+  nav.toc li a.active { color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
+
+  main { min-width: 0; }
+  section { margin-bottom: 3.6rem; scroll-margin-top: 1.6rem; }
+  section > .section-head { display: flex; align-items: baseline; gap: 0.8rem; margin-bottom: 1.1rem; }
+  section > .section-head .num {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--faint);
+  }
+  section h2 { font-size: 1.5rem; margin: 0; }
+  .prose { max-width: 72ch; }
+  .prose p { margin: 0 0 1em; color: var(--ink); }
+  .lede { font-size: 1.05rem; color: var(--muted); }
+
+  .callout {
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    background: var(--raised);
+    padding: 1.1rem 1.3rem;
+    border-radius: 2px;
+    max-width: 72ch;
+  }
+  .callout p:last-child { margin-bottom: 0; }
+  .callout .label {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 0.5rem;
+  }
+
+  ul.plain, ol.plain { padding-left: 1.2rem; max-width: 72ch; }
+  ul.plain li, ol.plain li { margin-bottom: 0.5rem; }
+  ul.plain.tight li, ol.plain.tight li { margin-bottom: 0.3rem; }
+
+  /* ---------- Persona badge cards ---------- */
+  .persona-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 1rem;
+  }
+  .badge {
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 1.1rem 1.2rem 1.3rem;
+    position: relative;
+  }
+  .badge::before {
+    content: "";
+    position: absolute;
+    top: 0.9rem; left: 1.2rem; right: 1.2rem;
+    height: 2px;
+    background: repeating-linear-gradient(90deg, var(--accent-line) 0 6px, transparent 6px 11px);
+    opacity: 0.7;
+  }
+  .badge .role {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-top: 0.6rem;
+  }
+  .badge h3 { font-size: 1.08rem; margin: 0.25rem 0 0.7rem; }
+  .badge .field { margin-bottom: 0.55rem; }
+  .badge .field-label {
+    font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--faint); margin-bottom: 0.15rem;
+  }
+  .badge .field-value { font-size: 0.87rem; color: var(--muted); }
+
+  /* ---------- Architecture stack ---------- */
+  .stack { display: flex; flex-direction: column; gap: 0.55rem; max-width: 620px; }
+  .stack .tier {
+    border: 1px solid var(--line);
+    background: var(--raised);
+    border-radius: 5px;
+    padding: 0.8rem 1.1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+  }
+  .stack .tier .t-name { font-weight: 600; font-size: 0.94rem; }
+  .stack .tier .t-detail { font-size: 0.78rem; color: var(--faint); font-family: var(--font-mono); text-align: right; }
+  .stack .connector { width: 1px; height: 0.5rem; background: var(--line-strong); margin-left: 1.1rem; }
+  .stack .tier.external { border-style: dashed; color: var(--muted); }
+
+  /* ---------- Domain chain diagram ---------- */
+  .chain-wrap { overflow-x: auto; padding-bottom: 0.5rem; }
+  .chain { display: flex; align-items: stretch; gap: 0; min-width: max-content; }
+  .chain .node {
+    border: 1px solid var(--line-strong);
+    background: var(--raised);
+    border-radius: 5px;
+    padding: 0.65rem 0.9rem;
+    font-size: 0.82rem;
+    font-family: var(--font-mono);
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .chain .node.entity { border-color: var(--structural); color: var(--structural); font-weight: 600; }
+  .chain .arrow {
+    display: flex; align-items: center; justify-content: center;
+    width: 2.2rem; color: var(--faint); font-size: 0.9rem;
+  }
+  .branch-note { font-size: 0.8rem; color: var(--faint); margin-top: 0.5rem; font-family: var(--font-mono); }
+
+  /* ---------- State strip ---------- */
+  .state-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0; margin-bottom: 1.1rem; }
+  .state-strip .chip {
+    font-family: var(--font-mono); font-size: 0.78rem;
+    border: 1px solid var(--line-strong); border-radius: 999px;
+    padding: 0.25rem 0.75rem; background: var(--raised); white-space: nowrap;
+  }
+  .state-strip .chip.end { border-color: var(--success); color: var(--success); }
+  .state-strip .chip.warn-state { border-color: var(--warning); color: var(--warning); }
+  .state-strip .sep { color: var(--faint); margin: 0 0.4rem; }
+  .state-row { margin-bottom: 1.3rem; }
+  .state-row .state-title { font-size: 0.86rem; font-weight: 600; margin-bottom: 0.5rem; }
+
+  /* ---------- Tables ---------- */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.87rem; }
+  table caption { text-align: left; padding: 0.6rem 1rem; font-size: 0.8rem; color: var(--faint); }
+  th, td { padding: 0.65rem 0.9rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  thead th {
+    font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--faint); background: var(--raised); border-bottom: 1px solid var(--line-strong);
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--accent-soft); }
+  td.num, th.num { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+
+  .pill {
+    display: inline-block; font-family: var(--font-mono); font-size: 0.72rem;
+    padding: 0.12rem 0.55rem; border-radius: 999px; border: 1px solid;
+  }
+  .pill.good { color: var(--success); border-color: var(--success); background: var(--success-soft); }
+  .pill.warn { color: var(--warning); border-color: var(--warning); background: var(--warning-soft); }
+  .pill.bad { color: var(--critical); border-color: var(--critical); background: var(--critical-soft); }
+
+  /* ---------- Failure case cards ---------- */
+  .hazard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.9rem; }
+  .hazard {
+    border: 1px solid var(--line); border-left: 3px solid var(--critical);
+    background: var(--raised); border-radius: 2px; padding: 0.9rem 1.1rem;
+  }
+  .hazard .h-label { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--critical); margin-bottom: 0.4rem; }
+  .hazard p { margin: 0; font-size: 0.9rem; color: var(--ink); }
+
+  /* ---------- Timeline ---------- */
+  .timeline { position: relative; max-width: 74ch; padding-left: 2.2rem; }
+  .timeline::before { content: ""; position: absolute; left: 0.6rem; top: 0.3rem; bottom: 0.3rem; width: 1px; background: var(--line-strong); }
+  .tl-item { position: relative; margin-bottom: 1.5rem; }
+  .tl-item::before {
+    content: attr(data-n); position: absolute; left: -2.2rem; top: -0.05rem;
+    width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--paper);
+    border: 1px solid var(--accent-line); color: var(--accent);
+    font-family: var(--font-mono); font-size: 0.68rem;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .tl-item h4 { margin: 0 0 0.25rem; font-size: 1rem; }
+  .tl-item p { margin: 0; font-size: 0.88rem; color: var(--muted); }
+
+  /* ---------- Deliverables checklist ---------- */
+  .checklist { list-style: none; margin: 0; padding: 0; max-width: 72ch; }
+  .checklist li {
+    display: flex; gap: 0.7rem; align-items: flex-start;
+    padding: 0.55rem 0; border-bottom: 1px solid var(--line); font-size: 0.92rem;
+  }
+  .checklist li:last-child { border-bottom: none; }
+  .checklist .box {
+    flex: none; width: 1rem; height: 1rem; margin-top: 0.15rem;
+    border: 1px solid var(--line-strong); border-radius: 3px;
+  }
+
+  /* ---------- Two-column add/trim ---------- */
+  .iasplit { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+  @media (max-width: 720px) { .iasplit { grid-template-columns: 1fr; } .frame { grid-template-columns: 1fr; } nav.toc { position: static; } }
+  .ia-col h4 { font-size: 0.82rem; letter-spacing: 0.04em; text-transform: uppercase; margin: 0 0 0.8rem; }
+  .ia-col.add h4 { color: var(--structural); }
+  .ia-col.trim h4 { color: var(--faint); }
+  .ia-item { border: 1px solid var(--line); border-left: 3px solid var(--structural); background: var(--raised); padding: 0.7rem 0.9rem; border-radius: 2px; margin-bottom: 0.7rem; font-size: 0.88rem; }
+  .ia-item.trim { border-left-color: var(--line-strong); }
+  .ia-item b { display: block; margin-bottom: 0.2rem; font-size: 0.9rem; }
+
+  footer.page-end {
+    max-width: 72ch; margin: 4rem auto 0; padding-top: 1.6rem;
+    border-top: 1px solid var(--line); font-size: 0.8rem; color: var(--faint);
+    font-family: var(--font-mono);
+  }
+
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <p class="eyebrow">Capstone 20 · Individual Engineering Project</p>
+    <h1>Employee Onboarding &amp; Access Provisioning Platform</h1>
+    <p class="dek">
+      A from-scratch build coordinating synthetic new-joiner work across HR, hiring managers, IT and
+      facilities — with the case, dependency, approval and provisioning logic built to survive
+      duplicate events, lost responses and late changes, not just the happy path.
+    </p>
+    <div class="snapshot">
+      <dl><dt>Project ID</dt><dd>CAP-20</dd></dl>
+      <dl><dt>Delivery model</dt><dd>Individual participant capstone</dd></dl>
+      <dl><dt>Domain</dt><dd>HR &amp; enterprise access operations</dd></dl>
+      <dl><dt>Starting point</dt><dd>From scratch, empty approved repositories</dd></dl>
+      <dl><dt>Golden Candidate tag</dt><dd>Pending client confirmation</dd></dl>
+      <dl><dt>Repository</dt><dd class="mono">Employee-Onboarding-and-Access-Provisioning-Platform</dd></dl>
+    </div>
+  </div>
+</header>
+
+<div class="frame">
+  <nav class="toc" aria-label="Table of contents">
+    <div class="toc-label">On this page</div>
+    <ol id="toc-list">
+      <li><a href="#context">Business context</a></li>
+      <li><a href="#stakeholders">Stakeholders</a></li>
+      <li><a href="#architecture">Solution architecture</a></li>
+      <li><a href="#domain">Domain model</a></li>
+      <li><a href="#scope">Functional scope</a></li>
+      <li><a href="#failures">Failure cases</a></li>
+      <li><a href="#nonfunctional">Non-functional requirements</a></li>
+      <li><a href="#reliability">Reliability &amp; SLIs</a></li>
+      <li><a href="#devops">DevOps &amp; deployment</a></li>
+      <li><a href="#incident">Incident simulation</a></li>
+      <li><a href="#milestones">Milestones</a></li>
+      <li><a href="#modules">Module goals</a></li>
+      <li><a href="#deliverables">Deliverables</a></li>
+      <li><a href="#acceptance">Demo acceptance</a></li>
+      <li><a href="#constraints">Constraints</a></li>
+      <li><a href="#ia">IA design notes</a></li>
+    </ol>
+  </nav>
+
+  <main>
+
+    <section id="context">
+      <div class="section-head"><span class="num">01</span><h2>Business context</h2></div>
+      <div class="prose">
+        <p class="lede">An organization coordinates synthetic new-joiner tasks across HR, manager, IT and
+        facilities teams. Program owners need complete, timely onboarding with accountable approvals.</p>
+      </div>
+      <div class="callout" style="margin-top:1rem;">
+        <div class="label">Problem statement</div>
+        <p>Build an onboarding platform from scratch that creates a role-based plan, manages
+        dependencies and safely provisions mocked access without duplicate or partially hidden work.</p>
+      </div>
+      <div class="prose" style="margin-top:1.4rem;">
+        <p style="margin-bottom:0.6rem; font-weight:600;">Project objectives</p>
+        <ul class="plain tight">
+          <li>Analyse the business need and create a clear, testable solution design.</li>
+          <li>Build the complete application independently using the common technology stack.</li>
+          <li>Implement the required domain workflows and advanced failure-handling behavior.</li>
+          <li>Automate build, test, containerization and deployment.</li>
+          <li>Define measurable reliability targets and demonstrate professional incident management.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="stakeholders">
+      <div class="section-head"><span class="num">02</span><h2>Users &amp; stakeholders</h2></div>
+      <div class="persona-grid">
+        <div class="badge">
+          <div class="role">Creates the case</div>
+          <h3>HR Coordinator</h3>
+          <div class="field"><div class="field-label">Comes here to</div><div class="field-value">Start onboarding the moment a hire is confirmed and track every case to "ready."</div></div>
+          <div class="field"><div class="field-label">Blocked today by</div><div class="field-value">No single place shows which new hires are actually on track for day one.</div></div>
+        </div>
+        <div class="badge">
+          <div class="role">Confirms &amp; approves</div>
+          <h3>Hiring Manager</h3>
+          <div class="field"><div class="field-label">Comes here to</div><div class="field-value">Confirm role, start date and access needs; approve or reject requested access.</div></div>
+          <div class="field"><div class="field-label">Blocked today by</div><div class="field-value">Access is often granted without anyone accountable actually signing off.</div></div>
+        </div>
+        <div class="badge">
+          <div class="role">Fulfills access</div>
+          <h3>IT Fulfiller</h3>
+          <div class="field"><div class="field-label">Comes here to</div><div class="field-value">Work approved access/equipment requests, retry failed provisioning, reconcile unknowns.</div></div>
+          <div class="field"><div class="field-label">Blocked today by</div><div class="field-value">Downstream systems are flaky; nobody confirms whether provisioning actually landed.</div></div>
+        </div>
+        <div class="badge">
+          <div class="role">Lives the checklist</div>
+          <h3>New Employee <span style="font-weight:400;color:var(--faint);">(simulated)</span></h3>
+          <div class="field"><div class="field-label">Comes here to</div><div class="field-value">See what's needed before and on day one, in the right order.</div></div>
+          <div class="field"><div class="field-label">Blocked today by</div><div class="field-value">Onboarding arrives as a scavenger hunt of emails, not one checklist.</div></div>
+        </div>
+        <div class="badge">
+          <div class="role">Owns the outcome</div>
+          <h3>Program Owner / Ops</h3>
+          <div class="field"><div class="field-label">Comes here to</div><div class="field-value">Watch readiness %, overdue tasks, open exceptions and active incidents.</div></div>
+          <div class="field"><div class="field-label">Blocked today by</div><div class="field-value">Nobody owns "is the program healthy" until someone complains.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <div class="section-head"><span class="num">03</span><h2>Required solution architecture</h2></div>
+      <div class="stack">
+        <div class="tier"><span class="t-name">Web application</span><span class="t-detail">HTML / CSS / JavaScript</span></div>
+        <div class="connector"></div>
+        <div class="tier"><span class="t-name">Core domain service</span><span class="t-detail">Java · Maven · REST</span></div>
+        <div class="connector"></div>
+        <div class="tier"><span class="t-name">Integration service</span><span class="t-detail">Node.js · Express · async events</span></div>
+        <div class="connector"></div>
+        <div class="tier"><span class="t-name">Data layer</span><span class="t-detail">PostgreSQL (transactional) · MongoDB (events / audit)</span></div>
+        <div class="connector"></div>
+        <div class="tier external"><span class="t-name">External dependencies</span><span class="t-detail">deterministic mocks only</span></div>
+      </div>
+    </section>
+
+    <section id="domain">
+      <div class="section-head"><span class="num">04</span><h2>Domain model</h2></div>
+      <div class="prose"><p>The core entities form a chain of decisions, each gated by the one before it.</p></div>
+      <div class="chain-wrap">
+        <div class="chain">
+          <div class="node entity">JobRole</div><div class="arrow">→</div>
+          <div class="node entity">OnboardingTemplate</div><div class="arrow">→</div>
+          <div class="node entity">OnboardingCase</div><div class="arrow">→</div>
+          <div class="node entity">Task + Dependency</div><div class="arrow">→</div>
+          <div class="node entity">Approval</div><div class="arrow">→</div>
+          <div class="node entity">AccessRequest</div><div class="arrow">→</div>
+          <div class="node entity">ProvisioningAttempt</div>
+        </div>
+      </div>
+      <p class="branch-note">OnboardingCase also branches to → EquipmentRequest, and every SyntheticEmployee exists only in the context of one case.</p>
+      <div class="prose" style="margin-top:1.2rem;">
+        <p><b>Why Access Request and Provisioning Attempt are separate entities:</b> a downstream call
+        can succeed while its response is lost. Keeping a per-try attempt log — independent of the
+        request's own state — is what makes reconciliation possible instead of guesswork.</p>
+      </div>
+    </section>
+
+    <section id="scope">
+      <div class="section-head"><span class="num">05</span><h2>Mandatory functional scope</h2></div>
+      <ul class="plain">
+        <li>Role-based onboarding template and case creation</li>
+        <li>Dependency-aware task and approval workflow</li>
+        <li>Idempotent mocked access provisioning with retry and reconciliation</li>
+        <li>Readiness, overdue-task and exception dashboard</li>
+      </ul>
+
+      <div class="table-wrap" style="margin-top:1.4rem;">
+        <table>
+          <caption>Minimum API capabilities</caption>
+          <thead><tr><th>Method &amp; path</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">POST /onboarding-cases</td><td>Create a case from a hire event</td></tr>
+            <tr><td class="mono">GET /onboarding-cases/{id}</td><td>Read one case's full state</td></tr>
+            <tr><td class="mono">POST /tasks/{id}/complete</td><td>Mark a task done, unlocking dependents</td></tr>
+            <tr><td class="mono">POST /approvals/{id}/decide</td><td>Manager approves or rejects</td></tr>
+            <tr><td class="mono">POST /access-requests</td><td>Raise access, blocked without approval</td></tr>
+            <tr><td class="mono">POST /provisioning/{id}/retry</td><td>Safely re-attempt a provisioning call</td></tr>
+            <tr><td class="mono">GET /operations/onboarding</td><td>Cross-case ops view</td></tr>
+            <tr><td class="mono">GET /reports/readiness</td><td>Day-one readiness reporting</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="prose" style="margin-top:1.6rem;">
+        <p style="font-weight:600; margin-bottom:0.6rem;">Core entity states worth fixing on paper before writing code</p>
+      </div>
+      <div class="state-row">
+        <div class="state-title">Task</div>
+        <div class="state-strip">
+          <span class="chip">Locked</span><span class="sep">→</span>
+          <span class="chip">Available</span><span class="sep">→</span>
+          <span class="chip">In Progress</span><span class="sep">→</span>
+          <span class="chip end">Complete</span>
+        </div>
+      </div>
+      <div class="state-row">
+        <div class="state-title">Approval</div>
+        <div class="state-strip">
+          <span class="chip">Pending</span><span class="sep">→</span>
+          <span class="chip end">Approved</span><span class="sep">/</span><span class="chip warn-state">Rejected</span>
+        </div>
+      </div>
+      <div class="state-row">
+        <div class="state-title">Provisioning attempt</div>
+        <div class="state-strip">
+          <span class="chip">Pending</span><span class="sep">→</span>
+          <span class="chip end">Success</span><span class="sep">/</span>
+          <span class="chip warn-state">Failed</span><span class="sep">/</span>
+          <span class="chip warn-state">Unknown</span><span class="sep">→ reconciled →</span>
+          <span class="chip end">Success</span><span class="sep">/</span><span class="chip warn-state">Failed</span>
+        </div>
+      </div>
+      <div class="state-row">
+        <div class="state-title">Onboarding case</div>
+        <div class="state-strip">
+          <span class="chip">Created</span><span class="sep">→</span>
+          <span class="chip">In Progress</span><span class="sep">→</span>
+          <span class="chip end">Ready</span><span class="sep">/</span><span class="chip warn-state">Exception</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="failures">
+      <div class="section-head"><span class="num">06</span><h2>Advanced failure cases</h2></div>
+      <div class="prose"><p>These are graded on handling, not just occurrence — each needs a designed, testable response.</p></div>
+      <div class="hazard-grid">
+        <div class="hazard"><div class="h-label">Duplicate event</div><p>The same hire event creates more than one onboarding case.</p></div>
+        <div class="hazard"><div class="h-label">Lost response</div><p>A downstream access step succeeds but its response is lost.</p></div>
+        <div class="hazard"><div class="h-label">Stale dependents</div><p>A start-date change does not update dependent due dates.</p></div>
+        <div class="hazard"><div class="h-label">Unapproved access</div><p>Access is requested without the required manager approval.</p></div>
+      </div>
+    </section>
+
+    <section id="nonfunctional">
+      <div class="section-head"><span class="num">07</span><h2>Non-functional, security &amp; data requirements</h2></div>
+      <ul class="plain">
+        <li>Build the complete solution from scratch in the approved individual repositories — no starter code supplied.</li>
+        <li>Use only synthetic data, approved dependencies, approved repositories and approved GenAI tools.</li>
+        <li>Apply input validation, role-based access, structured error responses and safe secret handling.</li>
+        <li>Protect state-changing operations with idempotency and appropriate database concurrency control.</li>
+        <li>Use UTC for storage; make display timezone explicit where applicable.</li>
+        <li>Provide structured logs with correlation IDs; never log secrets or sensitive test fields.</li>
+        <li>Access provisioning requires approved role and manager decision.</li>
+        <li>Workflow changes and retries must be idempotent and auditable.</li>
+      </ul>
+    </section>
+
+    <section id="reliability">
+      <div class="section-head"><span class="num">08</span><h2>Reliability &amp; observability</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>SLI</th><th class="num">Target</th><th>Alert condition</th></tr></thead>
+          <tbody>
+            <tr><td>Case creation</td><td class="num"><span class="pill good">≥ 99.5%</span></td><td>Below 99% for 10 minutes</td></tr>
+            <tr><td>Day-one readiness</td><td class="num"><span class="pill good">≥ 98% by start date</span></td><td>Below 95% forecast</td></tr>
+            <tr><td>Provisioning reconciliation</td><td class="num"><span class="pill good">99% within 10 min</span></td><td>Any item over 20 minutes</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="prose" style="margin-top:1rem;">
+        <p>The dashboard must combine technical signals (traffic, latency, errors, saturation) with these
+        domain-outcome SLIs. Every alert needs a severity, an owner, likely user impact and a linked runbook.</p>
+      </div>
+    </section>
+
+    <section id="devops">
+      <div class="section-head"><span class="num">09</span><h2>DevOps &amp; deployment requirements</h2></div>
+      <ul class="plain">
+        <li>Create and maintain the repositories, branching strategy and meaningful commit history.</li>
+        <li>Build frontend, Java and Node.js components through one Jenkins pipeline.</li>
+        <li>Run automated tests; fail the pipeline when agreed quality checks fail.</li>
+        <li>Build versioned images once and promote the same immutable versions.</li>
+        <li>Use Docker Compose for the complete local stack, with health checks.</li>
+        <li>Deploy to an isolated Kubernetes namespace with readiness/liveness probes and resource limits.</li>
+        <li>Externalize configuration; use Ansible for repeatable setup or configuration.</li>
+        <li>Provide rollback steps and prove one controlled rollback.</li>
+      </ul>
+    </section>
+
+    <section id="incident">
+      <div class="section-head"><span class="num">10</span><h2>Incident simulation</h2></div>
+      <div class="callout">
+        <div class="label">Scenario</div>
+        <p>A mocked directory service becomes intermittent before a large joining date, leaving access
+        requests partially completed.</p>
+      </div>
+      <div class="prose" style="margin-top:1rem;">
+        <p>Required response arc: inject the agreed failure → detect through monitoring → declare and
+        classify the incident → record impact and timeline → stabilize the service → preserve evidence →
+        communicate status → validate recovery → produce a blameless follow-up with corrective actions.</p>
+      </div>
+    </section>
+
+    <section id="milestones">
+      <div class="section-head"><span class="num">11</span><h2>Milestones</h2></div>
+      <div class="timeline">
+        <div class="tl-item" data-n="1"><h4>Requirements &amp; design</h4><p>Refine scope, user journeys, acceptance criteria, architecture, data model, API contract, backlog.</p></div>
+        <div class="tl-item" data-n="2"><h4>Application foundation</h4><p>Repositories, frontend shell, Java API, Node.js integration service, DB schemas, local environment.</p></div>
+        <div class="tl-item" data-n="3"><h4>Core domain delivery</h4><p>Mandatory workflows, validation, persistence, role-based experience.</p></div>
+        <div class="tl-item" data-n="4"><h4>Advanced engineering</h4><p>Concurrency control, idempotency, reconciliation, audit history, the required failure cases.</p></div>
+        <div class="tl-item" data-n="5"><h4>Quality &amp; security</h4><p>Unit, integration and API tests; authorization, error handling, secrets, synthetic-data controls.</p></div>
+        <div class="tl-item" data-n="6"><h4>Delivery automation</h4><p>Docker assets, Compose, Jenkins pipeline, versioned images, quality gates.</p></div>
+        <div class="tl-item" data-n="7"><h4>Platform &amp; reliability</h4><p>Kubernetes deploy, automated configuration, dashboards, alerts, SLI/SLOs, runbook.</p></div>
+        <div class="tl-item" data-n="8"><h4>Operations &amp; closure</h4><p>Incident simulation, ITSM artefacts, final evidence-based demonstration.</p></div>
+      </div>
+    </section>
+
+    <section id="modules">
+      <div class="section-head"><span class="num">12</span><h2>Client-aligned module goals</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Stage</th><th>Required goal</th><th>Minimum completion evidence</th></tr></thead>
+          <tbody>
+            <tr><td>HTML &amp; CSS</td><td>Accessible, responsive UI with normal, validation, empty and error states.</td><td>Semantic HTML, responsive CSS, accessibility checks, browser evidence.</td></tr>
+            <tr><td>JavaScript</td><td>Client-side interaction, DOM updates, validation, API communication with clear failure handling.</td><td>JS modules, event handling, validation behavior, integration evidence.</td></tr>
+            <tr><td>Java</td><td>Core domain model and transactional REST workflow.</td><td>Maven build, unit tests, validation, exception handling, JDBC transactions.</td></tr>
+            <tr><td>Node.js</td><td>Integration/event-handling service with async, retry-safe behavior.</td><td>Express routes, async processing, correlation IDs, error middleware, Mongo audit events.</td></tr>
+            <tr><td>Java/Node + DB + QE + SDLC + Jira</td><td>One traceable end-to-end workflow, quality and lifecycle controls.</td><td>Integrated workflow, migrations, test pack, defect lifecycle, backlog, acceptance criteria.</td></tr>
+            <tr><td>Language + Linux + Microservices</td><td>Operate services on Linux with clear service boundaries.</td><td>Linux diagnostics, service/API contracts, runtime config, logs, failure handling.</td></tr>
+            <tr><td>DevOps stack</td><td>Reproducible, version-controlled build/deploy/config/rollback path.</td><td>Git history, migrations, Compose stack, Jenkins run, images, K8s manifests, Ansible, rollback proof.</td></tr>
+            <tr><td>Observability + SRE</td><td>Measure reliability, define SLI/SLOs, automate detection and response.</td><td>Perf/RUM/log/infra views, dashboards, alerts, runbook, incident simulation.</td></tr>
+            <tr><td>ITSM + ITIL</td><td>Close the operational scenario with governed service management.</td><td>ServiceNow incident, post-incident review, knowledge article, final demo evidence.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="deliverables">
+      <div class="section-head"><span class="num">13</span><h2>Expected deliverables</h2></div>
+      <ul class="checklist">
+        <li><span class="box"></span>Requirements, user stories, acceptance criteria and prioritized Jira backlog</li>
+        <li><span class="box"></span>Architecture/context diagram, component design, data model and API specification</li>
+        <li><span class="box"></span>Complete frontend, Java API and Node.js integration service source, built from scratch</li>
+        <li><span class="box"></span>Database schemas, migrations and reproducible synthetic test data</li>
+        <li><span class="box"></span>Unit, integration, API and critical failure-path test evidence</li>
+        <li><span class="box"></span>Git branch, commit and pull-request/review history</li>
+        <li><span class="box"></span>Dockerfiles, Docker Compose configuration and setup instructions</li>
+        <li><span class="box"></span>Jenkins pipeline, versioned build artefacts and rollback evidence</li>
+        <li><span class="box"></span>Kubernetes manifests and Ansible automation</li>
+        <li><span class="box"></span>Dashboard, alerts, SLI/SLO definition and validation evidence</li>
+        <li><span class="box"></span>ServiceNow incident, post-incident review and runbook/knowledge article</li>
+        <li><span class="box"></span>Final demonstration deck and traceable evidence links</li>
+      </ul>
+    </section>
+
+    <section id="acceptance">
+      <div class="section-head"><span class="num">14</span><h2>Final demonstration acceptance criteria</h2></div>
+      <ol class="plain">
+        <li>Explain the requirements, design decisions and architecture, built from scratch.</li>
+        <li>All mandatory user workflows operate through the frontend and documented APIs.</li>
+        <li>Concurrency, duplicate, late-event and dependency-failure cases are handled correctly.</li>
+        <li>Automated tests cover critical success, validation, authorization and failure paths.</li>
+        <li>One versioned artefact is built through CI/CD and deployed successfully to Kubernetes.</li>
+        <li>Dashboards and alerts expose both technical health and domain outcomes.</li>
+        <li>The incident is detected, triaged, mitigated, communicated and closed with evidence.</li>
+        <li>Live walkthrough: create a case, change the start date, complete approvals, fail and resume
+        provisioning, replay the hire event, simulate the directory incident, reconcile readiness.</li>
+      </ol>
+    </section>
+
+    <section id="constraints">
+      <div class="section-head"><span class="num">15</span><h2>Constraints &amp; out of scope</h2></div>
+      <ul class="plain">
+        <li>Individual engineering training project, built from scratch.</li>
+        <li>No copying another participant's design, source code, project data or incident evidence.</li>
+        <li>No public repositories, real credentials, client data or personal information.</li>
+        <li>Out of scope: real identity-provider access, production employee data, physical equipment ordering, background verification.</li>
+        <li>Any GenAI-generated suggestion must be reviewed, tested and attributed in the project notes.</li>
+      </ul>
+    </section>
+
+    <section id="ia">
+      <div class="section-head"><span class="num">16</span><h2>IA design notes — reviewing a sample dashboard shell</h2></div>
+      <div class="prose"><p>A first-pass dashboard sketch covered cases, tasks, approvals, access and equipment well,
+      but was missing the parts of the spec that are actually graded on failure-handling — and carried
+      some scope that doesn't belong here.</p></div>
+      <div class="iasplit" style="margin-top:1.2rem;">
+        <div class="ia-col add">
+          <h4>Add</h4>
+          <div class="ia-item"><b>Templates &amp; Roles</b>Author what a Job Role's onboarding template includes, before any case can be created.</div>
+          <div class="ia-item"><b>Dependency visibility</b>Show "blocked by X," not just a percentage bar.</div>
+          <div class="ia-item"><b>Exceptions / reconciliation queue</b>The home for duplicate cases, lost responses, stale due dates.</div>
+          <div class="ia-item"><b>Provisioning attempt detail</b>Attempt history and a safe retry action, not a status pill.</div>
+          <div class="ia-item"><b>Role-specific landings</b>My Approvals, My Queue, My Checklist — not one admin view for everyone.</div>
+          <div class="ia-item"><b>Reliability + incident views</b>All three SLIs, alerts with owner/severity/runbook, an incident log.</div>
+        </div>
+        <div class="ia-col trim">
+          <h4>Reconsider / trim</h4>
+          <div class="ia-item trim"><b>Full employee directory</b>SyntheticEmployee only exists in onboarding context — avoid a generic HRIS module.</div>
+          <div class="ia-item trim"><b>Department field</b>Not a spec entity; JobRole drives behavior, not department.</div>
+          <div class="ia-item trim"><b>Generic Settings</b>Undefined scope — repurpose explicitly as Templates &amp; Roles or drop it.</div>
+          <div class="ia-item trim"><b>Loose activity feed</b>Should project from the structured, correlation-ID audit log, not be its own source.</div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="page-end">CAP-20 · design reference compiled from the project brief and working notes</footer>
+  </main>
+</div>
+
+<script>
+  (function () {
+    var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a'));
+    var sections = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+    if (!('IntersectionObserver' in window)) return;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        var idx = sections.indexOf(entry.target);
+        if (idx === -1) return;
+        if (entry.isIntersecting) {
+          links.forEach(function (l) { l.classList.remove('active'); });
+          links[idx].classList.add('active');
+        }
+      });
+    }, { rootMargin: '-10% 0px -75% 0px', threshold: 0 });
+    sections.forEach(function (s) { if (s) io.observe(s); });
+  })();
+</script>

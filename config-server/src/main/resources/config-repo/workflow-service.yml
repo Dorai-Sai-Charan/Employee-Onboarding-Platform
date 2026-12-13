@@ -1,0 +1,84 @@
+# workflow-service centralized config (Spring Cloud Config, native backend).
+# workflow-service's own src/main/resources/application.yml carries the same
+# values as local defaults (spring.config.import uses "optional:configserver:...",
+# so the service still starts if config-server is down) - this file lets an
+# operator change datasource/kafka/resilience4j values in one place without
+# rebuilding the jar.
+server:
+  port: 8083
+
+spring:
+  application:
+    name: workflow-service
+  datasource:
+    url: jdbc:mysql://localhost:${MYSQL_PORT:3307}/eop_core?createDatabaseIfNotExist=false&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URI:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+feign:
+  circuitbreaker:
+    enabled: true
+
+gateway:
+  internal-secret: ${GATEWAY_INTERNAL_SECRET:dev-only-internal-secret-change-me}
+
+eop:
+  reminders:
+    pending-threshold-hours: 48
+    check-interval-ms: 3600000
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      employee-service:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+      auth-service:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+  retry:
+    instances:
+      employee-service:
+        max-attempts: 3
+        wait-duration: 500ms
+      auth-service:
+        max-attempts: 3
+        wait-duration: 500ms
+  timelimiter:
+    instances:
+      employee-service:
+        timeout-duration: 3s
+      auth-service:
+        timeout-duration: 3s
+  bulkhead:
+    instances:
+      approval-operations:
+        max-concurrent-calls: 10
+        max-wait-duration: 0
+      task-operations:
+        max-concurrent-calls: 10
+        max-wait-duration: 0

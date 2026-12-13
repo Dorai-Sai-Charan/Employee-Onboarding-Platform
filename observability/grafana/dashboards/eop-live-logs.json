@@ -1,0 +1,24 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "graphTooltip": 1,
+  "panels": [
+    {"id": 1, "title": "All microservices - live logs", "type": "logs", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"h": 8, "w": 24, "x": 0, "y": 0}, "targets": [{"expr": "{job=\"eop-kubernetes\"}", "refId": "A"}]},
+    {"id": 2, "title": "api-gateway", "type": "logs", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}, "targets": [{"expr": "{job=\"eop-kubernetes\", service_name=\"api-gateway\"}", "refId": "A"}]},
+    {"id": 3, "title": "auth-service", "type": "logs", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}, "targets": [{"expr": "{job=\"eop-kubernetes\", service_name=\"auth-service\"}", "refId": "A"}]},
+    {"id": 4, "title": "employee-service", "type": "logs", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}, "targets": [{"expr": "{job=\"eop-kubernetes\", service_name=\"employee-service\"}", "refId": "A"}]},
+    {"id": 5, "title": "workflow-service", "type": "logs", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}, "targets": [{"expr": "{job=\"eop-kubernetes\", service_name=\"workflow-service\"}", "refId": "A"}]},
+    {"id": 6, "title": "audit-service", "type": "logs", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24}, "targets": [{"expr": "{job=\"eop-kubernetes\", service_name=\"audit-service\"}", "refId": "A"}]},
+    {"id": 7, "title": "eureka-server", "type": "logs", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24}, "targets": [{"expr": "{job=\"eop-kubernetes\", service_name=\"eureka-server\"}", "refId": "A"}]},
+    {"id": 8, "title": "config-server", "type": "logs", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 32}, "targets": [{"expr": "{job=\"eop-kubernetes\", service_name=\"config-server\"}", "refId": "A"}]},
+    {"id": 9, "title": "client", "type": "logs", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 32}, "targets": [{"expr": "{job=\"eop-kubernetes\", service_name=\"client\"}", "refId": "A"}]}
+  ],
+  "schemaVersion": 39,
+  "tags": ["eop", "logs", "loki", "microservices"],
+  "templating": {"list": []},
+  "time": {"from": "now-15m", "to": "now"},
+  "timezone": "browser",
+  "title": "EOP Live Microservice Logs",
+  "uid": "eop-live-logs",
+  "version": 1
+}

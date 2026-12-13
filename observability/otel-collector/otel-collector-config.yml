@@ -1,0 +1,134 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  filelog/api-gateway:
+    include: [/var/log/containers/*_eop_api-gateway-*.log]
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: add
+        field: 'resource["service.name"]'
+        value: api-gateway
+  filelog/auth-service:
+    include: [/var/log/containers/*_eop_auth-service-*.log]
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: add
+        field: 'resource["service.name"]'
+        value: auth-service
+  filelog/employee-service:
+    include: [/var/log/containers/*_eop_employee-service-*.log]
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: add
+        field: 'resource["service.name"]'
+        value: employee-service
+  filelog/workflow-service:
+    include: [/var/log/containers/*_eop_workflow-service-*.log]
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: add
+        field: 'resource["service.name"]'
+        value: workflow-service
+  filelog/audit-service:
+    include: [/var/log/containers/*_eop_audit-service-*.log]
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: add
+        field: 'resource["service.name"]'
+        value: audit-service
+  filelog/eureka-server:
+    include: [/var/log/containers/*_eop_eureka-server-*.log]
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: add
+        field: 'resource["service.name"]'
+        value: eureka-server
+  filelog/config-server:
+    include: [/var/log/containers/*_eop_config-server-*.log]
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: add
+        field: 'resource["service.name"]'
+        value: config-server
+  filelog/client:
+    include: [/var/log/containers/*_eop_client-*.log]
+    start_at: end
+    include_file_path: true
+    operators:
+      - type: add
+        field: 'resource["service.name"]'
+        value: client
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 15
+  batch:
+    timeout: 5s
+    send_batch_size: 512
+  resource:
+    attributes:
+      - key: deployment.environment
+        value: local
+        action: upsert
+      - key: job
+        value: eop-kubernetes
+        action: upsert
+      - key: loki.resource.labels
+        value: job,service.name
+        action: upsert
+
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: false
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+  loki:
+    endpoint: http://loki:3100/loki/api/v1/push
+    default_labels_enabled:
+      exporter: false
+      job: true
+  elasticsearch:
+    endpoints: [http://elasticsearch:9200]
+    logs_index: eop-logs
+  debug:
+    verbosity: basic
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: warn
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [prometheus]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [otlp/jaeger]
+    logs:
+      receivers: [otlp, filelog/api-gateway, filelog/auth-service, filelog/employee-service, filelog/workflow-service, filelog/audit-service, filelog/eureka-server, filelog/config-server, filelog/client]
+      processors: [memory_limiter, resource, batch]
+      exporters: [loki, elasticsearch]

@@ -1,0 +1,118 @@
+pipeline {
+    agent any
+
+    environment {
+        IMAGE_NAME = 'employee-service'
+        NAMESPACE = 'eop'
+        IMAGE_TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT?.take(7) ?: 'local'}"
+    }
+
+    options {
+        timestamps()
+        timeout(time: 30, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+
+    triggers {
+        pollSCM('H/5 * * * *')
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Secret Scan') {
+            steps {
+                sh 'gitleaks detect --source employee-service --no-git --exit-code 1'
+            }
+        }
+
+        stage('Maven Compile') {
+            steps {
+                dir('employee-service') {
+                    sh 'mvn -B -DskipTests compile'
+                }
+            }
+        }
+
+        stage('Unit Tests') {
+            steps {
+                dir('employee-service') {
+                    sh 'mvn -B test'
+                }
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true, testResults: 'employee-service/target/surefire-reports/*.xml'
+                }
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    dir('employee-service') {
+                        sh '''
+                            set -eu
+                            IMAGE="$DOCKER_USER/$IMAGE_NAME:$IMAGE_TAG"
+                            docker build -t "$IMAGE" .
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Push Image') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    sh '''
+                        set -eu
+                        IMAGE="$DOCKER_USER/$IMAGE_NAME:$IMAGE_TAG"
+                        echo "$DOCKER_PASS" | docker login --username "$DOCKER_USER" --password-stdin
+                        docker push "$IMAGE"
+                        docker logout >/dev/null 2>&1 || true
+                    '''
+                }
+            }
+        }
+
+        stage('Apply Deployment') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    dir('employee-service') {
+                        sh '''
+                            set -eu
+                            IMAGE="$DOCKER_USER/$IMAGE_NAME:$IMAGE_TAG"
+                            sed "s#__IMAGE__#$IMAGE#" k8s/deployment.yaml | kubectl apply -n "$NAMESPACE" -f -
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Apply Service') {
+            steps {
+                dir('employee-service') {
+                    sh 'kubectl apply -n "$NAMESPACE" -f k8s/service.yaml'
+                }
+            }
+        }
+
+        stage('Rollout Verification') {
+            steps {
+                sh 'kubectl rollout status deployment/$IMAGE_NAME -n "$NAMESPACE" --timeout=360s'
+            }
+        }
+    }
+
+    post {
+        always {
+            sh 'docker image prune -f >/dev/null 2>&1 || true'
+            cleanWs()
+        }
+    }
+}

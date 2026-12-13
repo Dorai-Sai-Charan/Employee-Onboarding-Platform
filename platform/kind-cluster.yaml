@@ -1,0 +1,13 @@
+# Single-node kind cluster - the control-plane node also runs workloads.
+# extraPortMappings exposes NodePort 30080 (api-gateway) and 30090 (client)
+# straight onto the WSL host, so they're reachable at localhost:<port> from
+# both WSL itself and Windows (WSL2 forwards listening TCP ports to Windows).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 30080
+      - containerPort: 30090
+        hostPort: 30090

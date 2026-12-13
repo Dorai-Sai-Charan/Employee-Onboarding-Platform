@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: api-gateway, namespace: eop, labels: { app: api-gateway } }
+spec:
+  replicas: 1
+  strategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  selector: { matchLabels: { app: api-gateway } }
+  template:
+    metadata: { labels: { app: api-gateway } }
+    spec:
+      imagePullSecrets: [{ name: dockerhub-pull-secret }]
+      containers:
+        - name: api-gateway
+          image: __IMAGE__
+          ports: [{ containerPort: 9000 }]
+          envFrom: [{ configMapRef: { name: eop-runtime-config } }]
+          env:
+            - { name: JWT_SECRET, valueFrom: { secretKeyRef: { name: eop-shared-secrets, key: jwt-secret } } }
+            - { name: GATEWAY_INTERNAL_SECRET, valueFrom: { secretKeyRef: { name: eop-shared-secrets, key: gateway-internal-secret } } }
+          resources: { requests: { cpu: 200m, memory: 384Mi }, limits: { cpu: 700m, memory: 768Mi } }
+          startupProbe: { httpGet: { path: /actuator/health, port: 9000 }, periodSeconds: 5, timeoutSeconds: 5, failureThreshold: 60 }
+          readinessProbe: { httpGet: { path: /actuator/health, port: 9000 }, timeoutSeconds: 5, periodSeconds: 5, failureThreshold: 12 }
+          livenessProbe: { httpGet: { path: /actuator/health, port: 9000 }, timeoutSeconds: 5, periodSeconds: 10, failureThreshold: 6 }
+          securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001 }

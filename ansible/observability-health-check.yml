@@ -1,0 +1,48 @@
+---
+- name: Check observability stack health
+  hosts: kubernetes
+  connection: local
+  gather_facts: false
+
+  vars:
+    observability_namespace: observability
+
+  tasks:
+    - name: Check observability pods
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - pods
+          - --namespace
+          - "{{ observability_namespace }}"
+          - -o
+          - "jsonpath={range .items[*]}{.metadata.name}{' phase='}{.status.phase}{' ready='}{range .status.containerStatuses[*]}{.ready}{' '}{end}{range .status.containerStatuses[*].state.waiting}{.reason}{' '}{end}{'\\n'}{end}"
+      register: observability_pods
+      changed_when: false
+      failed_when: >-
+        observability_pods.stdout | trim == '' or
+        'false' in observability_pods.stdout or
+        'Pending' in observability_pods.stdout or
+        'CrashLoopBackOff' in observability_pods.stdout or
+        'ImagePullBackOff' in observability_pods.stdout
+
+    - name: Check observability services
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - services
+          - --namespace
+          - "{{ observability_namespace }}"
+          - -o
+          - name
+      register: observability_services
+      changed_when: false
+      failed_when: observability_services.stdout | trim == ''
+
+    - name: Display observability health
+      ansible.builtin.debug:
+        msg:
+          - "Pods: {{ observability_pods.stdout_lines }}"
+          - "Services: {{ observability_services.stdout_lines }}"

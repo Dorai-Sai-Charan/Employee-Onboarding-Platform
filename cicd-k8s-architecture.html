@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Employee Onboarding Platform — CI/CD &amp; Kubernetes Architecture</title>
+<style>
+  :root{
+    --bg:#f6f5f3; --panel:#ffffff; --panel-alt:#f0efeb; --border:#d7d4cd;
+    --text:#201f1c; --text-dim:#68655d;
+    --ci:#b8571f; --ci-bg:#fbe9dd;
+    --k8s:#2a5aa0; --k8s-bg:#e4ecf8;
+    --data:#1c7a56; --data-bg:#e1f2e9;
+    --msg:#6c4aa0; --msg-bg:#ece4f6;
+    --edge:#8a6d16; --edge-bg:#f6efdb;
+    --ansible:#7b3f91; --ansible-bg:#f2e5f6;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#181815; --panel:#232320; --panel-alt:#2a2a26; --border:#403e38;
+      --text:#eeece5; --text-dim:#a7a49a;
+      --ci:#e08a4f; --ci-bg:#3a2a1c;
+      --k8s:#7ba3e0; --k8s-bg:#1e2c40;
+      --data:#5fc79a; --data-bg:#173327;
+      --msg:#b49bdf; --msg-bg:#2c2338;
+      --edge:#d8bd5e; --edge-bg:#332c14;
+      --ansible:#d19be4; --ansible-bg:#34243d;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#181815; --panel:#232320; --panel-alt:#2a2a26; --border:#403e38;
+    --text:#eeece5; --text-dim:#a7a49a;
+    --ci:#e08a4f; --ci-bg:#3a2a1c;
+    --k8s:#7ba3e0; --k8s-bg:#1e2c40;
+    --data:#5fc79a; --data-bg:#173327;
+    --msg:#b49bdf; --msg-bg:#2c2338;
+    --edge:#d8bd5e; --edge-bg:#332c14;
+    --ansible:#d19be4; --ansible-bg:#34243d;
+  }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; }
+  main{ max-width:1720px; margin:0 auto; padding:28px 20px 80px; }
+  h1{ font-size:1.55rem; margin:0 0 6px; letter-spacing:-0.01em; }
+  .lede{ color:var(--text-dim); font-size:0.95rem; max-width:960px; margin:0 0 28px; line-height:1.5; }
+  h2{ font-size:1.1rem; margin:44px 0 4px; }
+  .cap{ color:var(--text-dim); font-size:0.86rem; margin:0 0 14px; max-width:1000px; line-height:1.45; }
+  figure{ margin:0; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px; overflow-x:auto; }
+  figure svg{ display:block; width:100%; height:auto; min-width:900px; }
+  figcaption{ color:var(--text-dim); font-size:0.82rem; margin-top:10px; line-height:1.4; }
+  svg text{ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; }
+  .legend{ display:flex; flex-wrap:wrap; gap:8px 18px; margin:14px 0 6px; font-size:0.8rem; color:var(--text-dim); }
+  .legend span{ display:inline-flex; align-items:center; gap:6px; }
+  .legend i{ width:12px; height:12px; border-radius:3px; display:inline-block; }
+  table{ border-collapse:collapse; width:100%; font-size:0.82rem; background:var(--panel); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  caption{ text-align:left; color:var(--text-dim); font-size:0.86rem; padding:4px 0 12px; caption-side:top; }
+  th,td{ text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); vertical-align:top; }
+  th{ background:var(--panel-alt); font-weight:600; white-space:nowrap; }
+  tr:last-child td{ border-bottom:none; }
+  td.mono, th.mono{ font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:0.78rem; }
+  .twrap{ overflow-x:auto; border-radius:10px; }
+  .pill{ display:inline-block; padding:1px 7px; border-radius:999px; font-size:0.72rem; font-weight:600; }
+  .pill.dep{ background:var(--k8s-bg); color:var(--k8s); }
+  .pill.sts{ background:var(--data-bg); color:var(--data); }
+  footer{ margin-top:40px; color:var(--text-dim); font-size:0.78rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Employee Onboarding Platform — CI/CD &amp; Kubernetes Architecture</h1>
+  <p class="lede">
+Four views of the same system, derived from the actual Jenkinsfiles, Dockerfiles,
+    <code>k8s/*.yaml</code> manifests and <code>ansible/health-check.yml</code>: (1) how a git push
+    becomes a running pod through Jenkins, Docker Hub and kind; (2) how Ansible performs a
+    read-only operational health check; (3) the physical Kubernetes topology inside the
+    <code>eop</code> namespace; (4) the logical microservice mesh — API Gateway routing, Eureka
+    discovery, Config Server, Kafka topics and Feign calls between services.
+  </p>
+
+  <h2>1 · Jenkins pipeline → Docker Hub → kind cluster</h2>
+  <p class="cap">
+    Each of the 8 deployables (<code>eureka-server</code>, <code>config-server</code>,
+    <code>auth-service</code>, <code>employee-service</code>, <code>workflow-service</code>,
+    <code>audit-service</code>, <code>api-gateway</code>, <code>client</code>) has its own
+    <code>Jenkinsfile</code> and Jenkins Pipeline job, running this 9-stage flow (shown for
+    <code>auth-service</code> — the others are the same template with different ports/build
+    tools). A separate root <code>/Jenkinsfile</code> also exists, which builds and pushes all
+    8 images in one run and then optionally calls <code>scripts/deploy-k8s.sh</code> — the same
+    <code>kubectl apply</code> loop shown here, just for every service at once.
+  </p>
+  <figure>
+    <svg viewBox="0 0 1580 1060" role="img" aria-label="A developer pushes to GitHub, which Jenkins polls every 5 minutes. Jenkins runs 9 stages: checkout, secret scan, compile, test, docker build, push to Docker Hub, then kubectl-apply the Deployment and Service, then verify rollout. The kind cluster then pulls the new image from Docker Hub using an image-pull secret and performs a rolling update, replacing the old pod with a new one only once it passes its readiness probe.">
+      <defs>
+        <marker id="a-def" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker>
+        <marker id="a-ci" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" style="color:var(--ci)"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker>
+        <marker id="a-k8s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" style="color:var(--k8s)"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker>
+      </defs>
+      <style> .b{fill:var(--panel-alt);stroke:var(--border);} .bw{fill:var(--panel);stroke:var(--border);} .t{font-size:13px;font-weight:700;fill:var(--text);} .s{font-size:10.6px;fill:var(--text-dim);} .h{font-size:12.5px;font-weight:700;fill:var(--text);} .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;} .lbl{font-size:10px;fill:var(--text-dim);} .lblci{font-size:10px;fill:var(--ci);font-weight:600;} .lblk8s{font-size:10px;fill:var(--k8s);font-weight:600;} .bullet{font-size:10.6px;fill:var(--text-dim);} </style>
+
+      <!-- Dev / GitHub -->
+      <rect class="b" x="40" y="30" width="160" height="50" rx="8"/>
+      <text class="t" x="120" y="52" text-anchor="middle">Developer</text>
+      <text class="s" x="120" y="68" text-anchor="middle">git commit + push</text>
+      <line x1="200" y1="55" x2="292" y2="55" stroke="currentColor" marker-end="url(#a-def)"/>
+      <rect class="b" x="300" y="30" width="320" height="50" rx="8"/>
+      <text class="t" x="460" y="50" text-anchor="middle">GitHub repo (per-service)</text>
+      <text class="s mono" x="460" y="67" text-anchor="middle">github.com/&lt;user&gt;/auth-service</text>
+      <line x1="450" y1="80" x2="450" y2="132" stroke="currentColor" stroke-dasharray="4 3" marker-end="url(#a-def)"/>
+      <text class="lbl" x="460" y="102">pollSCM('H/5 * * * *')</text>
+      <text class="lbl" x="460" y="115">first build must be manual "Build Now"</text>
+
+      <!-- Jenkins outer box -->
+      <rect class="bw" x="40" y="140" width="900" height="890" rx="10"/>
+      <text class="h" x="62" y="164">Jenkins — native install inside WSL2</text>
+      <text class="s" x="62" y="180">agent any · jenkins user in docker group · kubeconfig at /var/lib/jenkins/.kube/config</text>
+
+      <!-- 9 stage chips -->
+      <g>
+        <rect class="b" x="70" y="205" width="840" height="62" rx="6"/>
+        <text class="h" x="88" y="227">1 · Checkout</text>
+        <text class="s mono" x="88" y="245">checkout scm — pulls the commit that triggered the poll</text>
+      </g>
+      <g>
+        <rect class="b" x="70" y="283" width="840" height="62" rx="6"/>
+        <text class="h" x="88" y="305">2 · Secret Scan</text>
+        <text class="s mono" x="88" y="323">gitleaks detect --source auth-service --no-git --exit-code 1</text>
+      </g>
+      <g>
+        <rect class="b" x="70" y="361" width="840" height="62" rx="6"/>
+        <text class="h" x="88" y="383">3 · Maven Compile</text>
+        <text class="s mono" x="88" y="401">mvn -B -DskipTests compile   (Node services: npm ci)</text>
+      </g>
+      <g>
+        <rect class="b" x="70" y="439" width="840" height="62" rx="6"/>
+        <text class="h" x="88" y="461">4 · Unit Tests</text>
+        <text class="s mono" x="88" y="479">mvn -B test → junit target/surefire-reports/*.xml   (audit-service: npm test · client: lint+build)</text>
+      </g>
+      <g>
+        <rect class="b" x="70" y="517" width="840" height="62" rx="6" style="stroke:var(--ci)"/>
+        <text class="h" x="88" y="539">5 · Docker Build</text>
+        <text class="s mono" x="88" y="557">docker build -t $DOCKER_USER/auth-service:$BUILD_NUMBER-$GIT_COMMIT[0:7] .</text>
+      </g>
+      <g>
+        <rect class="b" x="70" y="595" width="840" height="62" rx="6" style="stroke:var(--ci)"/>
+        <text class="h" x="88" y="617">6 · Push Image</text>
+        <text class="s mono" x="88" y="635">docker login (cred: dockerhub-credentials) → docker push → docker logout</text>
+      </g>
+      <g>
+        <rect class="b" x="70" y="673" width="840" height="62" rx="6" style="stroke:var(--k8s)"/>
+        <text class="h" x="88" y="695">7 · Apply Deployment</text>
+        <text class="s mono" x="88" y="713">sed 's/__IMAGE__/'"$IMAGE"'/' k8s/deployment.yaml | kubectl apply -n eop -f -</text>
+      </g>
+      <g>
+        <rect class="b" x="70" y="751" width="840" height="62" rx="6" style="stroke:var(--k8s)"/>
+        <text class="h" x="88" y="773">8 · Apply Service</text>
+        <text class="s mono" x="88" y="791">kubectl apply -n eop -f k8s/service.yaml</text>
+      </g>
+      <g>
+        <rect class="b" x="70" y="829" width="840" height="62" rx="6" style="stroke:var(--k8s)"/>
+        <text class="h" x="88" y="851">9 · Rollout Verification</text>
+        <text class="s mono" x="88" y="869">kubectl rollout status deployment/auth-service -n eop --timeout=180s</text>
+      </g>
+      <text class="lbl mono" x="70" y="915">post { always } → docker image prune -f · cleanWs()</text>
+
+      <!-- alt path note -->
+      <rect class="b" x="70" y="935" width="840" height="75" rx="6"/>
+      <text class="s" x="88" y="960">Alt path: root /Jenkinsfile tests + builds + pushes all 8 images in one run, then</text>
+      <text class="s mono" x="88" y="978">./scripts/deploy-k8s.sh  (same kubectl-apply loop, all services) when DEPLOY_TO_K8S=true</text>
+
+      <!-- Docker Hub box -->
+      <rect class="b" x="990" y="460" width="550" height="150" rx="10" style="stroke:var(--ci)"/>
+      <text class="h" x="1265" y="485" text-anchor="middle" style="fill:var(--ci)">Docker Hub Registry</text>
+      <text class="s" x="1265" y="502" text-anchor="middle">hub.docker.com</text>
+      <text class="s mono" x="1010" y="524">repo:  &lt;namespace&gt;/auth-service</text>
+      <text class="s mono" x="1010" y="542">tags:  {BUILD_NUMBER}-{gitCommit:0:7}  (immutable per build, never "latest")</text>
+      <text class="s mono" x="1010" y="560">auth:  dockerhub-credentials (Docker Hub access token, not account password)</text>
+      <text class="s" x="1010" y="582">Verify: hub.docker.com/r/&lt;user&gt;/auth-service/tags</text>
+      <text class="s" x="1010" y="598">shows the new build tag after stage 6 completes.</text>
+
+      <line x1="910" y1="626" x2="982" y2="565" stroke="var(--ci)" marker-end="url(#a-ci)"/>
+      <text class="lblci" x="915" y="590">push image</text>
+
+      <!-- kind cluster box (brief) -->
+      <rect class="bw" x="990" y="650" width="550" height="290" rx="10" style="stroke:var(--k8s)"/>
+      <text class="h" x="1010" y="676" style="fill:var(--k8s)">kind cluster "eop-kind" (namespace eop)</text>
+      <text class="s" x="1010" y="693">single Docker container = control-plane + worker node</text>
+
+      <line x1="1265" y1="610" x2="1265" y2="650" stroke="var(--ci)" marker-end="url(#a-ci)"/>
+      <text class="lblci" x="1275" y="634">kubelet: image pull</text>
+
+      <line x1="910" y1="800" x2="995" y2="760" stroke="var(--k8s)" marker-end="url(#a-k8s)"/>
+
+      <text class="bullet" x="1010" y="722">• <tspan style="font-weight:700;fill:var(--text)">kubectl apply</tspan> substitutes the new image tag into</text>
+      <text class="bullet" x="1024" y="738">k8s/deployment.yaml and applies the Deployment + Service</text>
+      <text class="bullet" x="1010" y="762">• <tspan style="font-weight:700;fill:var(--text)">kubelet pulls</tspan> the image from Docker Hub using</text>
+      <text class="bullet" x="1024" y="778">imagePullSecrets: dockerhub-pull-secret</text>
+      <text class="bullet" x="1010" y="802">• <tspan style="font-weight:700;fill:var(--text)">RollingUpdate</tspan> — the old pod terminates only after the</text>
+      <text class="bullet" x="1024" y="818">new pod's readinessProbe passes (api-gateway/client: 0</text>
+      <text class="bullet" x="1024" y="834">unavailable / 1 surge, zero-downtime; others: default 25%/25%)</text>
+      <text class="bullet" x="1010" y="858">• <tspan style="font-weight:700;fill:var(--text)">Verify:</tspan> kubectl rollout status deployment/&lt;svc&gt; -n eop</text>
+      <text class="bullet" x="1024" y="874">--timeout=180s, then curl :30080/actuator/health or :30090/healthz</text>
+    </svg>
+    <figcaption>
+      Fig. 1 — the per-service Jenkins pipeline (auth-service shown; the other 7 Jenkinsfiles follow the same
+      9-stage template). Stages 5–6 build and push the image to Docker Hub tagged <code>&lt;BUILD_NUMBER&gt;-&lt;gitCommit7&gt;</code>;
+      stages 7–9 substitute that exact tag into <code>k8s/deployment.yaml</code>'s <code>__IMAGE__</code> placeholder and
+      apply it, which is what makes kind pull the new image and roll the Deployment — summarized in the brief
+      "kind cluster" box rather than diagrammed pod-by-pod (see Fig. 2 for the full pod inventory).
+    </figcaption>
+  </figure>
+
+  <h2>2 · Ansible read-only health check</h2>
+  <p class="cap">
+    Ansible is an independent operations check, not part of the deployment pipeline. It runs locally
+    in WSL using <code>ansible/health-check.yml</code> and <code>ansible/inventory.ini</code>, calls
+    read-only <code>kubectl get</code> commands, and exits successfully only when the expected kind
+    context, Kubernetes node, and every pod/container in namespace <code>eop</code> are healthy.
+    It does not restart, scale, deploy, or modify any application or pipeline.
+  </p>
+  <div class="legend">
+    <span><i style="background:var(--ansible-bg);border:1px solid var(--ansible)"></i>Ansible read-only operations check</span>
+    <span><i style="background:var(--k8s-bg);border:1px solid var(--k8s)"></i>Kubernetes health data</span>
+    <span><i style="background:var(--data-bg);border:1px solid var(--data)"></i>Pass / fail result</span>
+  </div>
+  <figure>
+    <svg viewBox="0 0 1400 470" role="img" aria-label="A user runs an Ansible health-check playbook locally in WSL. Ansible verifies the kind-eop-kind context, reads Kubernetes node readiness and reads pod phases and container readiness in the eop namespace. It returns a pass or fail result without changing applications, Kubernetes resources, or Jenkins pipelines.">
+      <defs>
+        <marker id="c-def" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker>
+        <marker id="c-ansible" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" style="color:var(--ansible)"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker>
+        <marker id="c-k8s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" style="color:var(--k8s)"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker>
+      </defs>
+      <style>
+        .ab{fill:var(--ansible-bg);stroke:var(--ansible);} .kb2{fill:var(--k8s-bg);stroke:var(--k8s);} .db2{fill:var(--data-bg);stroke:var(--data);}
+        .ct{font-size:13px;font-weight:700;fill:var(--text);} .cs2{font-size:10.8px;fill:var(--text-dim);} .cl2{font-size:10px;font-weight:600;fill:var(--text-dim);} .ca{font-size:10px;font-weight:700;fill:var(--ansible);} .ck{font-size:10px;font-weight:700;fill:var(--k8s);} .cd{font-size:10px;font-weight:700;fill:var(--data);}
+      </style>
+
+      <rect class="ab" x="35" y="180" width="200" height="100" rx="10"/>
+      <text class="ct" x="135" y="210" text-anchor="middle">Operator / WSL</text>
+      <text class="cs2" x="135" y="232" text-anchor="middle">manual health check</text>
+      <text class="cs2" x="135" y="250" text-anchor="middle">ansible-playbook</text>
+      <text class="cs2" x="135" y="268" text-anchor="middle">no deployment action</text>
+
+      <line x1="235" y1="230" x2="305" y2="230" stroke="var(--ansible)" marker-end="url(#c-ansible)"/>
+      <text class="ca" x="270" y="214" text-anchor="middle">runs</text>
+
+      <rect class="ab" x="315" y="135" width="280" height="190" rx="10"/>
+      <text class="ct" x="455" y="166" text-anchor="middle">Ansible playbook</text>
+      <text class="cs2" x="335" y="193">inventory.ini → local connection</text>
+      <text class="cs2" x="335" y="215">health-check.yml</text>
+      <text class="cs2" x="335" y="242">1. verify context: kind-eop-kind</text>
+      <text class="cs2" x="335" y="262">2. check node: Ready</text>
+      <text class="cs2" x="335" y="282">3. check eop pods: Running + ready</text>
+      <text class="ca" x="455" y="306" text-anchor="middle">changed=0 · read-only</text>
+
+      <line x1="595" y1="230" x2="675" y2="230" stroke="var(--k8s)" marker-end="url(#c-k8s)"/>
+      <text class="ck" x="635" y="214" text-anchor="middle">read-only kubectl</text>
+
+      <rect class="kb2" x="685" y="105" width="315" height="250" rx="10"/>
+      <text class="ct" x="842" y="137" text-anchor="middle">Kubernetes API</text>
+      <text class="cs2" x="710" y="170">kubectl config current-context</text>
+      <text class="cs2" x="710" y="195">kubectl get nodes</text>
+      <text class="cs2" x="710" y="220">kubectl get pods -n eop</text>
+      <text class="cs2" x="710" y="245">reads phase + containerStatuses</text>
+      <text class="cs2" x="710" y="283">No apply · no rollout · no restart</text>
+      <text class="ck" x="842" y="325" text-anchor="middle">kind-eop-kind</text>
+
+      <line x1="1000" y1="230" x2="1080" y2="230" stroke="var(--k8s)" marker-end="url(#c-k8s)"/>
+      <text class="ck" x="1040" y="214" text-anchor="middle">observes</text>
+
+      <rect class="kb2" x="1090" y="80" width="275" height="300" rx="10"/>
+      <text class="ct" x="1227" y="115" text-anchor="middle">eop namespace</text>
+      <text class="cs2" x="1115" y="150">• Java services</text>
+      <text class="cs2" x="1115" y="172">• Node services</text>
+      <text class="cs2" x="1115" y="194">• API gateway + client</text>
+      <text class="cs2" x="1115" y="216">• Eureka + Config Server</text>
+      <text class="cs2" x="1115" y="238">• Kafka</text>
+      <text class="cs2" x="1115" y="260">• MySQL + MongoDB</text>
+      <rect class="db2" x="1115" y="285" width="225" height="60" rx="8"/>
+      <text class="cd" x="1227" y="309" text-anchor="middle">PASS when all are ready</text>
+      <text class="cs2" x="1227" y="328" text-anchor="middle">FAIL with actionable output</text>
+
+      <rect class="ab" x="315" y="385" width="1050" height="45" rx="8"/>
+      <text class="ca" x="840" y="413" text-anchor="middle">Independent check — can be run before/after deployment, without changing Jenkins or any running workload</text>
+    </svg>
+    <figcaption>
+      Fig. 2 — Ansible observes the existing cluster through read-only Kubernetes API calls. A failed
+      check identifies the unhealthy node or pod; it does not attempt an automatic repair.
+    </figcaption>
+  </figure>
+
+  <h2>3 · Kubernetes topology inside <code>kind</code> (namespace <code>eop</code>)</h2>
+  <p class="cap">
+    Every workload the platform deploys, grouped by tier. Each card lists its own field labels —
+    <b>IMAGE</b>, <b>OWNS</b>/<b>ROLE</b>, <b>ENV</b>, <b>CALLS</b>, <b>PROBES</b>, <b>RES</b> — copied
+    verbatim from its <code>k8s/deployment.yaml</code>. All Deployments/StatefulSets pull images via
+    the shared <code>dockerhub-pull-secret</code> (not drawn per-pod below — see the config-object
+    badges at the top).
+  </p>
+  <div class="legend">
+    <span><i style="background:var(--k8s-bg);border:1px solid var(--k8s)"></i>Deployment (stateless, no local storage)</span>
+    <span><i style="background:var(--data-bg);border:1px solid var(--data)"></i>StatefulSet (stable identity + PersistentVolumeClaim)</span>
+    <span><i style="background:var(--edge-bg);border:1px solid var(--edge)"></i>NodePort / ClusterIP Service</span>
+  </div>
+  <figure>
+    <svg viewBox="0 0 1600 1560" role="img" aria-label="Inside the kind cluster's eop namespace: a top row of RBAC, ConfigMap and Secret objects; an edge tier of two NodePort services (client and api-gateway) fronting their Deployment pods; a discovery tier of Eureka Server and Config Server Deployments; a business tier of four Deployment pods (auth, employee, workflow, audit services); a stateful data tier of MySQL and MongoDB StatefulSets each with a PersistentVolumeClaim; and a messaging tier with a single Kafka Deployment in KRaft mode. Each pod card lists labeled fields for its image, role or owned data, environment and secrets, probes, and resources.">
+      <style> .ns{fill:var(--panel);stroke:var(--border);} .kb{fill:var(--panel-alt);stroke:var(--border);} .row{font-size:12px;fill:var(--text-dim);font-weight:600;} .cn{font-size:13px;font-weight:700;fill:var(--text);} .cs{font-size:10.3px;fill:var(--text-dim);} .fld{font-size:10.3px;} .k{font-weight:800;} .v{fill:var(--text-dim);} .badgeD{fill:var(--k8s-bg);stroke:var(--k8s);} .badgeS{fill:var(--data-bg);stroke:var(--data);} .badgeT{font-size:9.5px;font-weight:700;} .svcpill{fill:var(--edge-bg);stroke:var(--edge);} .svct{font-size:10.3px;fill:var(--edge);font-weight:600;} </style>
+
+      <rect class="kb" x="15" y="15" width="1570" height="1530" rx="12"/>
+      <text class="row" x="35" y="42" style="font-size:13px">kind cluster "eop-kind" — single-node (control-plane + worker) · extraPortMappings: 30080, 30090 → WSL/Windows localhost</text>
+
+      <rect class="ns" x="45" y="60" width="1510" height="1465" rx="10"/>
+      <text class="row" x="65" y="86" style="font-size:13px">Namespace: eop</text>
+
+      <!-- config/secret badges -->
+      <g>
+        <rect class="kb" x="90" y="105" width="270" height="92" rx="8"/>
+        <text class="cn" x="105" y="126" style="font-size:11.5px">RBAC · eop-deployer</text>
+        <text class="cs" x="105" y="143">ServiceAccount + Role + RoleBinding</text>
+        <text class="cs" x="105" y="157">get/list/watch/create/update/patch on</text>
+        <text class="cs" x="105" y="171">deployments·services·configmaps·pods</text>
+        <text class="cs" x="105" y="185">(namespace-scoped)</text>
+      </g>
+      <g>
+        <rect class="kb" x="375" y="105" width="270" height="92" rx="8"/>
+        <text class="cn" x="390" y="126" style="font-size:11.5px">ConfigMap eop-runtime-config</text>
+        <text class="cs" x="390" y="145">EUREKA_URL · CONFIG_SERVER_URL</text>
+        <text class="cs" x="390" y="159">KAFKA_BOOTSTRAP · MONGO_URL</text>
+        <text class="cs" x="390" y="173">MONGO_DB_NAME</text>
+        <text class="cs" x="390" y="187">envFrom → employee/workflow/audit/gateway</text>
+      </g>
+      <g>
+        <rect class="kb" x="660" y="105" width="270" height="92" rx="8"/>
+        <text class="cn" x="675" y="126" style="font-size:11.5px">Secret mysql-secret</text>
+        <text class="cs" x="675" y="145">keys: username, password</text>
+        <text class="cs" x="675" y="163">→ mysql StatefulSet +</text>
+        <text class="cs" x="675" y="177">auth / employee / workflow-service</text>
+      </g>
+      <g>
+        <rect class="kb" x="945" y="105" width="270" height="92" rx="8"/>
+        <text class="cn" x="960" y="126" style="font-size:11.5px">Secret eop-shared-secrets</text>
+        <text class="cs" x="960" y="145">keys: jwt-secret, gateway-internal-secret</text>
+        <text class="cs" x="960" y="163">→ api-gateway + auth / employee /</text>
+        <text class="cs" x="960" y="177">workflow / audit-service</text>
+      </g>
+      <g>
+        <rect class="kb" x="1230" y="105" width="270" height="92" rx="8"/>
+        <text class="cn" x="1245" y="126" style="font-size:11.5px">Secret dockerhub-pull-secret</text>
+        <text class="cs" x="1245" y="145">type: kubernetes.io/dockerconfigjson</text>
+        <text class="cs" x="1245" y="159">created interactively by platform/setup.sh</text>
+        <text class="cs" x="1245" y="177">→ imagePullSecrets on every workload</text>
+      </g>
+
+      <!-- Edge tier -->
+      <text class="row" x="65" y="232">Edge tier — NodePort Services (no Ingress controller in the kind demo)</text>
+      <rect class="svcpill" x="350" y="245" width="260" height="28" rx="14"/>
+      <text class="svct" x="480" y="264" text-anchor="middle">Svc client · NodePort 80→8080 (nodePort 30090)</text>
+      <rect class="svcpill" x="890" y="245" width="260" height="28" rx="14"/>
+      <text class="svct" x="1020" y="264" text-anchor="middle">Svc api-gateway · NodePort 9000 (nodePort 30080)</text>
+      <line x1="480" y1="273" x2="480" y2="290" stroke="var(--edge)" stroke-width="1.5"/>
+      <line x1="1020" y1="273" x2="1020" y2="290" stroke="var(--edge)" stroke-width="1.5"/>
+
+      <g>
+        <rect class="badgeD" x="270" y="290" width="420" height="195" rx="10"/>
+        <rect class="badgeD" x="610" y="298" width="70" height="18" rx="9"/>
+        <text class="badgeT" x="645" y="311" text-anchor="middle" style="fill:var(--k8s)">Deployment ·1</text>
+        <text class="cn" x="288" y="322">client</text>
+        <text class="fld" x="288" y="345"><tspan class="k" style="fill:var(--k8s)">IMAGE </tspan><tspan class="v">nginx:1.27-alpine (from node:20-alpine, multi-stage)</tspan></text>
+        <text class="fld" x="288" y="362"><tspan class="k" style="fill:var(--k8s)">ROLE </tspan><tspan class="v">serves the static React build; nginx proxies</tspan></text>
+        <text class="fld v" x="322" y="379">/api/* and /audit-api/* → api-gateway:9000</text>
+        <text class="fld" x="288" y="399"><tspan class="k" style="fill:var(--k8s)">PROBES </tspan><tspan class="v">readiness/liveness GET /healthz (5s / 10s)</tspan></text>
+        <text class="fld" x="288" y="416"><tspan class="k" style="fill:var(--k8s)">RES </tspan><tspan class="v">req 50m·64Mi → lim 250m·128Mi · nonroot 101</tspan></text>
+        <text class="fld" x="288" y="433"><tspan class="k" style="fill:var(--k8s)">ROLLOUT </tspan><tspan class="v">RollingUpdate (0 unavailable / 1 surge) — zero-downtime</tspan></text>
+      </g>
+      <g>
+        <rect class="badgeD" x="810" y="290" width="420" height="195" rx="10"/>
+        <rect class="badgeD" x="1150" y="298" width="70" height="18" rx="9"/>
+        <text class="badgeT" x="1185" y="311" text-anchor="middle" style="fill:var(--k8s)">Deployment ·1</text>
+        <text class="cn" x="828" y="322">api-gateway</text>
+        <text class="fld" x="828" y="345"><tspan class="k" style="fill:var(--k8s)">IMAGE </tspan><tspan class="v">eclipse-temurin:17-jre-alpine — Spring Cloud Gateway</tspan></text>
+        <text class="fld" x="828" y="362"><tspan class="k" style="fill:var(--k8s)">ROLE </tspan><tspan class="v">only place JWTs are validated; routing, rate</tspan></text>
+        <text class="fld v" x="862" y="379">limiting, Resilience4j circuit breakers</text>
+        <text class="fld" x="828" y="399"><tspan class="k" style="fill:var(--k8s)">ENV </tspan><tspan class="v">JWT_SECRET, GATEWAY_INTERNAL_SECRET + envFrom configmap</tspan></text>
+        <text class="fld" x="828" y="416"><tspan class="k" style="fill:var(--k8s)">PROBES </tspan><tspan class="v">startup/live/ready GET /actuator/health</tspan></text>
+        <text class="fld" x="828" y="433"><tspan class="k" style="fill:var(--k8s)">RES </tspan><tspan class="v">req 200m·384Mi → lim 700m·768Mi · nonroot 10001</tspan></text>
+        <text class="fld" x="828" y="450"><tspan class="k" style="fill:var(--k8s)">ROLLOUT </tspan><tspan class="v">RollingUpdate (0 unavailable / 1 surge)</tspan></text>
+      </g>
+
+      <!-- Discovery tier -->
+      <text class="row" x="65" y="527">Service discovery &amp; centralized config — ClusterIP only</text>
+      <rect class="svcpill" x="350" y="538" width="260" height="26" rx="13"/>
+      <text class="svct" x="480" y="556" text-anchor="middle">Svc eureka-server · ClusterIP :8761</text>
+      <rect class="svcpill" x="890" y="538" width="260" height="26" rx="13"/>
+      <text class="svct" x="1020" y="556" text-anchor="middle">Svc config-server · ClusterIP :8888</text>
+
+      <g>
+        <rect class="badgeD" x="270" y="574" width="420" height="150" rx="10"/>
+        <rect class="badgeD" x="610" y="582" width="70" height="18" rx="9"/>
+        <text class="badgeT" x="645" y="595" text-anchor="middle" style="fill:var(--k8s)">Deployment ·1</text>
+        <text class="cn" x="288" y="606">eureka-server</text>
+        <text class="fld" x="288" y="629"><tspan class="k" style="fill:var(--k8s)">IMAGE </tspan><tspan class="v">eclipse-temurin:17-jre-alpine — Spring Cloud Eureka</tspan></text>
+        <text class="fld" x="288" y="646"><tspan class="k" style="fill:var(--k8s)">ROLE </tspan><tspan class="v">service registry; every service + gateway register</tspan></text>
+        <text class="fld v" x="322" y="663">here, gateway discovers instances via lb://</text>
+        <text class="fld" x="288" y="683"><tspan class="k" style="fill:var(--k8s)">PROBES </tspan><tspan class="v">startup/live/ready GET /actuator/health</tspan></text>
+        <text class="fld" x="288" y="700"><tspan class="k" style="fill:var(--k8s)">RES </tspan><tspan class="v">req 100m·256Mi → lim 500m·512Mi · nonroot 10001</tspan></text>
+      </g>
+      <g>
+        <rect class="badgeD" x="810" y="574" width="420" height="150" rx="10"/>
+        <rect class="badgeD" x="1150" y="582" width="70" height="18" rx="9"/>
+        <text class="badgeT" x="1185" y="595" text-anchor="middle" style="fill:var(--k8s)">Deployment ·1</text>
+        <text class="cn" x="828" y="606">config-server</text>
+        <text class="fld" x="828" y="629"><tspan class="k" style="fill:var(--k8s)">IMAGE </tspan><tspan class="v">eclipse-temurin:17-jre-alpine — Spring Cloud Config</tspan></text>
+        <text class="fld" x="828" y="646"><tspan class="k" style="fill:var(--k8s)">ROLE </tspan><tspan class="v">serves centralized YAML at startup to auth,</tspan></text>
+        <text class="fld v" x="862" y="663">employee, workflow-service and api-gateway</text>
+        <text class="fld" x="828" y="683"><tspan class="k" style="fill:var(--k8s)">PROBES </tspan><tspan class="v">startup/live/ready GET /actuator/health</tspan></text>
+        <text class="fld" x="828" y="700"><tspan class="k" style="fill:var(--k8s)">RES </tspan><tspan class="v">req 100m·256Mi → lim 500m·512Mi · nonroot 10001</tspan></text>
+      </g>
+
+      <!-- Business tier -->
+      <text class="row" x="65" y="757">Business microservices — internal only, ClusterIP</text>
+      <g>
+        <rect class="badgeD" x="65" y="790" width="345" height="215" rx="10"/>
+        <rect class="badgeD" x="290" y="798" width="105" height="18" rx="9"/>
+        <text class="badgeT" x="342" y="811" text-anchor="middle" style="fill:var(--k8s)">Deployment ·1 · :8081</text>
+        <text class="cn" x="83" y="822">auth-service</text>
+        <text class="fld" x="83" y="845"><tspan class="k" style="fill:var(--k8s)">IMAGE </tspan><tspan class="v">eclipse-temurin:17-jre-alpine (Spring Boot)</tspan></text>
+        <text class="fld" x="83" y="862"><tspan class="k" style="fill:var(--k8s)">OWNS </tspan><tspan class="v">MySQL — users, sessions</tspan></text>
+        <text class="fld" x="83" y="879"><tspan class="k" style="fill:var(--k8s)">ENV </tspan><tspan class="v">SPRING_DATASOURCE_* ← mysql-secret</tspan></text>
+        <text class="fld v" x="117" y="896">JWT/GATEWAY_INTERNAL ← eop-shared-secrets</text>
+        <text class="fld" x="83" y="916"><tspan class="k" style="fill:var(--k8s)">PROBES </tspan><tspan class="v">startup(60×5s)/live/ready /actuator/health</tspan></text>
+        <text class="fld" x="83" y="933"><tspan class="k" style="fill:var(--k8s)">RES </tspan><tspan class="v">req 200m·384Mi → lim 500m·512Mi · nonroot 10001</tspan></text>
+      </g>
+      <g>
+        <rect class="badgeD" x="440" y="790" width="345" height="215" rx="10"/>
+        <rect class="badgeD" x="665" y="798" width="105" height="18" rx="9"/>
+        <text class="badgeT" x="717" y="811" text-anchor="middle" style="fill:var(--k8s)">Deployment ·1 · :8082</text>
+        <text class="cn" x="458" y="822">employee-service</text>
+        <text class="fld" x="458" y="845"><tspan class="k" style="fill:var(--k8s)">IMAGE </tspan><tspan class="v">eclipse-temurin:17-jre-alpine (Spring Boot)</tspan></text>
+        <text class="fld" x="458" y="862"><tspan class="k" style="fill:var(--k8s)">OWNS </tspan><tspan class="v">MySQL table — employees</tspan></text>
+        <text class="fld" x="458" y="879"><tspan class="k" style="fill:var(--k8s)">ENV </tspan><tspan class="v">envFrom configmap + mysql-secret +</tspan></text>
+        <text class="fld v" x="492" y="896">gateway-internal-secret</text>
+        <text class="fld" x="458" y="916"><tspan class="k" style="fill:var(--k8s)">CALLS </tspan><tspan class="v">Feign → auth-service (validate manager,</tspan></text>
+        <text class="fld v" x="492" y="933">provision new-hire login)</text>
+        <text class="fld" x="458" y="953"><tspan class="k" style="fill:var(--k8s)">PROBES </tspan><tspan class="v">startup/live/ready /actuator/health</tspan></text>
+        <text class="fld" x="458" y="970"><tspan class="k" style="fill:var(--k8s)">RES </tspan><tspan class="v">req 200m·384Mi → lim 500m·512Mi · nonroot 10001</tspan></text>
+      </g>
+      <g>
+        <rect class="badgeD" x="815" y="790" width="345" height="215" rx="10"/>
+        <rect class="badgeD" x="1040" y="798" width="105" height="18" rx="9"/>
+        <text class="badgeT" x="1092" y="811" text-anchor="middle" style="fill:var(--k8s)">Deployment ·1 · :8083</text>
+        <text class="cn" x="833" y="822">workflow-service</text>
+        <text class="fld" x="833" y="845"><tspan class="k" style="fill:var(--k8s)">IMAGE </tspan><tspan class="v">eclipse-temurin:17-jre-alpine (Spring Boot)</tspan></text>
+        <text class="fld" x="833" y="862"><tspan class="k" style="fill:var(--k8s)">OWNS </tspan><tspan class="v">MySQL — tasks, approval_items,</tspan></text>
+        <text class="fld v" x="867" y="879">access_requests</text>
+        <text class="fld" x="833" y="899"><tspan class="k" style="fill:var(--k8s)">ENV </tspan><tspan class="v">EUREKA_URI (others use EUREKA_URL) +</tspan></text>
+        <text class="fld v" x="867" y="916">mysql-secret + gateway-internal-secret</text>
+        <text class="fld" x="833" y="936"><tspan class="k" style="fill:var(--k8s)">CALLS </tspan><tspan class="v">Feign → employee-service, auth-service</tspan></text>
+        <text class="fld" x="833" y="956"><tspan class="k" style="fill:var(--k8s)">PROBES </tspan><tspan class="v">startup/live/ready /actuator/health</tspan></text>
+        <text class="fld" x="833" y="973"><tspan class="k" style="fill:var(--k8s)">RES </tspan><tspan class="v">req 200m·384Mi → lim 500m·512Mi · nonroot 10001</tspan></text>
+      </g>
+      <g>
+        <rect class="badgeD" x="1190" y="790" width="345" height="215" rx="10"/>
+        <rect class="badgeD" x="1415" y="798" width="105" height="18" rx="9"/>
+        <text class="badgeT" x="1467" y="811" text-anchor="middle" style="fill:var(--k8s)">Deployment ·1 · :5001</text>
+        <text class="cn" x="1208" y="822">audit-service</text>
+        <text class="fld" x="1208" y="845"><tspan class="k" style="fill:var(--k8s)">IMAGE </tspan><tspan class="v">node:18-alpine — Express (Node.js)</tspan></text>
+        <text class="fld" x="1208" y="862"><tspan class="k" style="fill:var(--k8s)">OWNS </tspan><tspan class="v">MongoDB — audit_logs, notifications</tspan></text>
+        <text class="fld" x="1208" y="879"><tspan class="k" style="fill:var(--k8s)">ENV </tspan><tspan class="v">envFrom configmap, PORT=5001, KAFKA_BROKERS,</tspan></text>
+        <text class="fld v" x="1242" y="896">EUREKA_HOST/PORT, GATEWAY_INTERNAL_SECRET</text>
+        <text class="fld" x="1208" y="916"><tspan class="k" style="fill:var(--k8s)">CONSUMES </tspan><tspan class="v">Kafka topic eop-events</tspan></text>
+        <text class="fld" x="1208" y="936"><tspan class="k" style="fill:var(--k8s)">PROBES </tspan><tspan class="v">readiness 30s / liveness 45s GET /health</tspan></text>
+        <text class="fld" x="1208" y="953"><tspan class="k" style="fill:var(--k8s)">RES </tspan><tspan class="v">req 100m·128Mi → lim 500m·384Mi · nonroot</tspan></text>
+      </g>
+
+      <!-- Data tier -->
+      <text class="row" x="65" y="1040">Stateful data layer — StatefulSets, headless Services, PVCs (kind's local-path-provisioner)</text>
+      <rect class="svcpill" x="250" y="1052" width="420" height="26" rx="13"/>
+      <text class="svct" x="460" y="1070" text-anchor="middle">headless Svc mysql · ClusterIP: None · :3306 → mysql-0.mysql</text>
+      <rect class="svcpill" x="750" y="1052" width="420" height="26" rx="13"/>
+      <text class="svct" x="960" y="1070" text-anchor="middle">headless Svc mongo · ClusterIP: None · :27017 → mongo-0.mongo</text>
+
+      <g>
+        <rect class="badgeS" x="250" y="1088" width="420" height="200" rx="10"/>
+        <rect class="badgeS" x="590" y="1096" width="70" height="18" rx="9"/>
+        <text class="badgeT" x="625" y="1109" text-anchor="middle" style="fill:var(--data)">StatefulSet ·1</text>
+        <text class="cn" x="268" y="1120">mysql</text>
+        <text class="fld" x="268" y="1143"><tspan class="k" style="fill:var(--data)">IMAGE </tspan><tspan class="v">mysql:8.0 — database eop_core</tspan></text>
+        <text class="fld" x="268" y="1160"><tspan class="k" style="fill:var(--data)">AUTH </tspan><tspan class="v">MYSQL_USER/PASSWORD ← mysql-secret</tspan></text>
+        <text class="fld" x="268" y="1177"><tspan class="k" style="fill:var(--data)">STORAGE </tspan><tspan class="v">PVC mysql-storage 1Gi RWO → /var/lib/mysql</tspan></text>
+        <text class="fld" x="268" y="1197"><tspan class="k" style="fill:var(--data)">PROBES </tspan><tspan class="v">exec "mysqladmin ping -h localhost"</tspan></text>
+        <text class="fld v" x="302" y="1214">liveness 30s/10s delay · readiness 10s/5s delay</text>
+        <text class="fld" x="268" y="1234"><tspan class="k" style="fill:var(--data)">USED BY </tspan><tspan class="v">auth, employee, workflow-service (JDBC :3306)</tspan></text>
+      </g>
+      <g>
+        <rect class="badgeS" x="750" y="1088" width="420" height="200" rx="10"/>
+        <rect class="badgeS" x="1090" y="1096" width="70" height="18" rx="9"/>
+        <text class="badgeT" x="1125" y="1109" text-anchor="middle" style="fill:var(--data)">StatefulSet ·1</text>
+        <text class="cn" x="768" y="1120">mongo</text>
+        <text class="fld" x="768" y="1143"><tspan class="k" style="fill:var(--data)">IMAGE </tspan><tspan class="v">mongo:7 — database eop_audit</tspan></text>
+        <text class="fld" x="768" y="1160"><tspan class="k" style="fill:var(--data)">AUTH </tspan><tspan class="v">none configured (kind demo only)</tspan></text>
+        <text class="fld" x="768" y="1177"><tspan class="k" style="fill:var(--data)">STORAGE </tspan><tspan class="v">PVC mongo-data 1Gi RWO → /data/db</tspan></text>
+        <text class="fld" x="768" y="1197"><tspan class="k" style="fill:var(--data)">PROBES </tspan><tspan class="v">exec mongosh --eval db.adminCommand('ping').ok</tspan></text>
+        <text class="fld" x="768" y="1214"><tspan class="k" style="fill:var(--data)">RES </tspan><tspan class="v">req 100m·256Mi → lim 500m·512Mi</tspan></text>
+        <text class="fld" x="768" y="1234"><tspan class="k" style="fill:var(--data)">USED BY </tspan><tspan class="v">audit-service only (Mongoose :27017)</tspan></text>
+      </g>
+
+      <!-- Messaging tier -->
+      <text class="row" x="65" y="1330">Event backbone</text>
+      <rect class="svcpill" x="460" y="1342" width="680" height="26" rx="13"/>
+      <text class="svct" x="800" y="1360" text-anchor="middle">Svc kafka · ClusterIP · :9092</text>
+      <g>
+        <rect class="badgeD" x="400" y="1378" width="800" height="150" rx="10"/>
+        <rect class="badgeD" x="1080" y="1386" width="105" height="18" rx="9"/>
+        <text class="badgeT" x="1132" y="1399" text-anchor="middle" style="fill:var(--k8s)">Deployment ·1 · :9092</text>
+        <text class="cn" x="418" y="1410">kafka</text>
+        <text class="fld" x="418" y="1429"><tspan class="k" style="fill:var(--k8s)">IMAGE </tspan><tspan class="v">apache/kafka:3.9.0 — KRaft (no ZooKeeper)</tspan></text>
+        <text class="fld" x="418" y="1445"><tspan class="k" style="fill:var(--k8s)">MODE </tspan><tspan class="v">process.roles=broker,controller · node.id=1</tspan></text>
+        <text class="fld" x="418" y="1461"><tspan class="k" style="fill:var(--k8s)">LISTEN </tspan><tspan class="v">PLAINTEXT://:9092 (clients), CONTROLLER://:9093</tspan></text>
+        <text class="fld" x="418" y="1478"><tspan class="k" style="fill:var(--k8s)">PROBES </tspan><tspan class="v">tcpSocket:9092</tspan></text>
+        <text class="fld" x="418" y="1495"><tspan class="k" style="fill:var(--k8s)">RES </tspan><tspan class="v">req 200m·512Mi → lim 1000m·1Gi</tspan></text>
+        <text class="fld" x="868" y="1429"><tspan class="k" style="fill:var(--k8s)">TOPICS </tspan><tspan class="v">eop-events — auth/employee/workflow</tspan></text>
+        <text class="fld v" x="902" y="1445">→ audit-service</text>
+        <text class="fld v" x="902" y="1461">employee-completion-events — workflow</text>
+        <text class="fld v" x="902" y="1478">→ employee-service</text>
+        <text class="fld" x="868" y="1498"><tspan class="k" style="fill:var(--ci)">NOTE </tspan><tspan class="v" style="fill:var(--ci)">runs as a Deployment, not a StatefulSet —</tspan></text>
+        <text class="fld v" x="902" y="1515" style="fill:var(--ci)">no PVC, so broker state resets on pod restart</text>
+      </g>
+    </svg>
+    <figcaption>
+      Fig. 3 — the full <code>eop</code> namespace as Kubernetes actually schedules it: 8 stateless
+      <code>Deployment</code>s, 2 <code>StatefulSet</code>s (MySQL, MongoDB) each with their own PVC and
+      headless Service for stable DNS, and the ConfigMap/Secret/RBAC objects every pod reads from at
+      startup. Bold field labels (IMAGE, OWNS, ENV, CALLS, PROBES, RES…) are copied verbatim from each
+      <code>k8s/deployment.yaml</code>.
+    </figcaption>
+  </figure>
+
+  <h2>4 · Microservice request flow, discovery, and data ownership</h2>
+  <p class="cap">
+    The logical call graph: what the API Gateway routes where, how services find each other via
+    Eureka instead of hardcoded addresses, how Kafka decouples the audit trail from the request
+    path, and which service owns which database tables. Physical pod specs live in Fig. 2 above —
+    this view is deliberately just names, ports, and labeled arrows.
+  </p>
+  <figure>
+    <svg viewBox="0 0 1600 940" role="img" aria-label="Browser calls the client pod, which proxies to the API Gateway on port 9000. The gateway validates the JWT and routes by path to auth-service, employee-service, workflow-service or audit-service, attaching X-User identity headers. All services register with Eureka and fetch config from Config Server at startup. employee-service and workflow-service call each other and auth-service over Feign. auth, employee and workflow-service publish audit and notification events to Kafka topic eop-events, consumed by audit-service; workflow-service also publishes to employee-completion-events, consumed by employee-service. auth, employee and workflow-service write to MySQL; audit-service writes to MongoDB.">
+      <defs>
+        <marker id="b-def" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker>
+        <marker id="b-k8s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" style="color:var(--k8s)"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker>
+        <marker id="b-msg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" style="color:var(--msg)"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker>
+        <marker id="b-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" style="color:var(--data)"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker>
+      </defs>
+      <style> .fb{fill:var(--panel-alt);stroke:var(--border);} .fn{font-size:12.5px;font-weight:700;fill:var(--text);} .fs{font-size:10.3px;fill:var(--text-dim);} .fl{font-size:9.6px;} </style>
+
+      <rect class="fb" x="700" y="30" width="200" height="46" rx="8"/>
+      <text class="fn" x="800" y="58" text-anchor="middle">Browser</text>
+      <line x1="800" y1="76" x2="800" y2="106" stroke="currentColor" marker-end="url(#b-def)"/>
+      <text class="fl" x="808" y="96" fill="var(--text-dim)">HTTPS</text>
+
+      <rect class="fb" x="660" y="108" width="280" height="55" rx="8"/>
+      <text class="fn" x="800" y="130" text-anchor="middle">client — nginx :8080</text>
+      <text class="fs" x="800" y="148" text-anchor="middle">NodePort 30090 · proxies /api/*, /audit-api/*</text>
+      <line x1="800" y1="163" x2="800" y2="201" stroke="currentColor" marker-end="url(#b-def)"/>
+
+      <rect class="fb" x="520" y="203" width="560" height="120" rx="10" style="stroke:var(--k8s)"/>
+      <text class="fn" x="800" y="225" text-anchor="middle" style="fill:var(--k8s)">api-gateway :9000 (NodePort 30080)</text>
+      <text class="fs" x="540" y="245">Path=/api/auth/**,/api/users/**              → lb://auth-service</text>
+      <text class="fs" x="540" y="260">Path=/api/employees/**                        → lb://employee-service</text>
+      <text class="fs" x="540" y="275">Path=/api/tasks/**,/approvals/**,/access-requests/**,/dashboard/** → lb://workflow-service</text>
+      <text class="fs" x="540" y="290">Path=/audit-api/**  → RewritePath → /api/**  → lb://audit-service</text>
+      <text class="fs" x="540" y="308" style="fill:var(--text-dim)">only place JWT is checked · sets X-User-Id/Role/Email/Employee-Id + X-Gateway-Secret</text>
+
+      <!-- discovery / config strips -->
+      <rect class="fb" x="60" y="345" width="700" height="52" rx="8"/>
+      <text class="fn" x="410" y="366" text-anchor="middle">Eureka Server :8761</text>
+      <text class="fs" x="410" y="383" text-anchor="middle">registers: auth · employee · workflow · audit · api-gateway (heartbeat)</text>
+      <rect class="fb" x="840" y="345" width="700" height="52" rx="8"/>
+      <text class="fn" x="1190" y="366" text-anchor="middle">Config Server :8888</text>
+      <text class="fs" x="1190" y="383" text-anchor="middle">fetched at startup by: auth · employee · workflow · api-gateway</text>
+
+      <line x1="620" y1="323" x2="460" y2="343" stroke="currentColor" stroke-dasharray="4 3" marker-end="url(#b-def)"/>
+      <text class="fl" x="470" y="335" fill="var(--text-dim)">discovers via lb://</text>
+      <line x1="980" y1="323" x2="1120" y2="343" stroke="currentColor" stroke-dasharray="4 3" marker-end="url(#b-def)"/>
+      <text class="fl" x="1000" y="335" fill="var(--text-dim)">fetches @ startup</text>
+
+      <!-- service row -->
+      <rect class="fb" x="60" y="430" width="340" height="150" rx="10" style="stroke:var(--k8s)"/>
+      <text class="fn" x="230" y="454" text-anchor="middle">auth-service :8081</text>
+      <text class="fs" x="80" y="474">users, sessions (MySQL)</text>
+      <text class="fs" x="80" y="490">issues JWT on login (FM-01)</text>
+      <text class="fs" x="80" y="506">provisions new-hire credentials</text>
+      <text class="fs" x="80" y="522">publishes: AUDIT_LOG, PASSWORD_RESET</text>
+      <text class="fs" x="80" y="558" style="fill:var(--text-dim)">Feign callers: employee-service, workflow-service</text>
+
+      <rect class="fb" x="430" y="430" width="340" height="150" rx="10" style="stroke:var(--k8s)"/>
+      <text class="fn" x="600" y="454" text-anchor="middle">employee-service :8082</text>
+      <text class="fs" x="450" y="474">employees (MySQL)</text>
+      <text class="fs" x="450" y="490">profile completion, dashboards</text>
+      <text class="fs" x="450" y="506">publishes: AUDIT_LOG, CREDENTIAL_EMAIL</text>
+      <text class="fs" x="450" y="526" style="fill:var(--k8s)">Feign → auth-service: validate manager,</text>
+      <text class="fs" x="450" y="540" style="fill:var(--k8s)">provision new-hire login</text>
+      <text class="fs" x="450" y="558" style="fill:var(--text-dim)">Resilience4j: timeout+retry+CB+bulkhead+fallback</text>
+
+      <rect class="fb" x="800" y="430" width="340" height="150" rx="10" style="stroke:var(--k8s)"/>
+      <text class="fn" x="970" y="454" text-anchor="middle">workflow-service :8083</text>
+      <text class="fs" x="820" y="474">tasks, approval_items,</text>
+      <text class="fs" x="820" y="488">access_requests (MySQL)</text>
+      <text class="fs" x="820" y="507">publishes: AUDIT_LOG, REMINDER,</text>
+      <text class="fs" x="820" y="521">EMPLOYEE_COMPLETION_UPDATED</text>
+      <text class="fs" x="820" y="540" style="fill:var(--k8s)">Feign → employee-service (lookups),</text>
+      <text class="fs" x="820" y="554" style="fill:var(--k8s)">auth-service (IT user lookups)</text>
+
+      <rect class="fb" x="1170" y="430" width="370" height="150" rx="10" style="stroke:var(--k8s)"/>
+      <text class="fn" x="1355" y="454" text-anchor="middle">audit-service :5001 (Node)</text>
+      <text class="fs" x="1190" y="474">audit_logs, notifications (MongoDB)</text>
+      <text class="fs" x="1190" y="493">serves "Audit Log" screen directly</text>
+      <text class="fs" x="1190" y="509">trusts gateway's X-User-* headers +</text>
+      <text class="fs" x="1190" y="523">X-Gateway-Secret (no JWT re-check)</text>
+      <text class="fs" x="1190" y="544" style="fill:var(--msg)">Kafka consumer: topic eop-events</text>
+      <text class="fs" x="1190" y="558" style="fill:var(--msg)">→ writes audit entry + sends email</text>
+
+      <!-- gateway -> services arrows -->
+      <line x1="650" y1="323" x2="230" y2="428" stroke="var(--k8s)" marker-end="url(#b-k8s)"/>
+      <line x1="720" y1="323" x2="590" y2="428" stroke="var(--k8s)" marker-end="url(#b-k8s)"/>
+      <line x1="850" y1="323" x2="930" y2="428" stroke="var(--k8s)" marker-end="url(#b-k8s)"/>
+      <line x1="920" y1="323" x2="1300" y2="428" stroke="var(--k8s)" marker-end="url(#b-k8s)"/>
+
+      <!-- feign arrows -->
+      <line x1="430" y1="600" x2="405" y2="600" stroke="var(--k8s)" stroke-width="1.4" marker-end="url(#b-k8s)"/>
+      <line x1="800" y1="608" x2="770" y2="608" stroke="var(--k8s)" stroke-width="1.4" marker-end="url(#b-k8s)"/>
+      <path d="M800,616 C620,660 420,660 235,616" fill="none" stroke="var(--k8s)" stroke-width="1.4" marker-end="url(#b-k8s)"/>
+      <text class="fl" x="965" y="600" fill="var(--k8s)" text-anchor="end">Feign</text>
+      <text class="fl" x="620" y="641" fill="var(--k8s)" text-anchor="middle">workflow-service → auth-service (Feign: IT user lookups)</text>
+
+      <!-- kafka -->
+      <rect class="fb" x="600" y="650" width="400" height="70" rx="10" style="stroke:var(--msg)"/>
+      <text class="fn" x="800" y="674" text-anchor="middle" style="fill:var(--msg)">Kafka :9092</text>
+      <text class="fs" x="800" y="692" text-anchor="middle">eop-events · employee-completion-events</text>
+      <text class="fs" x="800" y="709" text-anchor="middle">KRaft, apache/kafka:3.9.0</text>
+
+      <line x1="230" y1="580" x2="700" y2="652" stroke="var(--msg)" stroke-width="1.3" marker-end="url(#b-msg)"/>
+      <line x1="600" y1="580" x2="760" y2="652" stroke="var(--msg)" stroke-width="1.3" marker-end="url(#b-msg)"/>
+      <line x1="970" y1="580" x2="840" y2="652" stroke="var(--msg)" stroke-width="1.3" marker-end="url(#b-msg)"/>
+      <line x1="900" y1="652" x2="1250" y2="582" stroke="var(--msg)" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#b-msg)"/>
+      <text class="fl" x="1080" y="605" fill="var(--msg)">consumes eop-events</text>
+      <line x1="700" y1="652" x2="600" y2="582" stroke="var(--msg)" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#b-msg)"/>
+      <text class="fl" x="600" y="596" fill="var(--msg)" text-anchor="middle">consumes employee-completion-events</text>
+
+      <!-- db layer -->
+      <rect class="fb" x="150" y="760" width="650" height="120" rx="10" style="stroke:var(--data)"/>
+      <text class="fn" x="475" y="784" text-anchor="middle" style="fill:var(--data)">MySQL :3306 — db eop_core (StatefulSet, 1Gi PVC)</text>
+      <text class="fs" x="475" y="805" text-anchor="middle">users, sessions (auth) · employees (employee) ·</text>
+      <text class="fs" x="475" y="821" text-anchor="middle">tasks, approval_items, access_requests (workflow)</text>
+      <text class="fs" x="475" y="843" text-anchor="middle" style="fill:var(--text-dim)">JDBC, credentials from mysql-secret</text>
+
+      <rect class="fb" x="900" y="760" width="550" height="120" rx="10" style="stroke:var(--data)"/>
+      <text class="fn" x="1175" y="784" text-anchor="middle" style="fill:var(--data)">MongoDB :27017 — db eop_audit (StatefulSet, 1Gi PVC)</text>
+      <text class="fs" x="1175" y="805" text-anchor="middle">audit_logs, notifications (audit-service only)</text>
+      <text class="fs" x="1175" y="827" text-anchor="middle" style="fill:var(--text-dim)">Mongoose, no auth configured (kind demo)</text>
+
+      <line x1="230" y1="580" x2="350" y2="758" stroke="var(--data)" stroke-width="1.3" marker-end="url(#b-data)"/>
+      <line x1="600" y1="580" x2="500" y2="758" stroke="var(--data)" stroke-width="1.3" marker-end="url(#b-data)"/>
+      <line x1="930" y1="580" x2="650" y2="758" stroke="var(--data)" stroke-width="1.3" marker-end="url(#b-data)"/>
+      <line x1="1355" y1="580" x2="1175" y2="758" stroke="var(--data)" stroke-width="1.3" marker-end="url(#b-data)"/>
+    </svg>
+    <figcaption>
+      Fig. 4 — logical service mesh. Blue = synchronous HTTP (gateway routing, Feign); purple = async
+      Kafka events; green = database writes. Java owns all business data and decisions; Node
+      (audit-service) only writes audit entries and sends email when told to — see
+      <code>docs/SERVICE_ARCHITECTURE.md</code> §1 for the full FRD-to-service mapping.
+    </figcaption>
+  </figure>
+
+  <h2>Reference — every workload, port by port</h2>
+  <p class="cap">Exhaustive detail backing Fig. 2, for anything the diagram had to abbreviate.</p>
+  <div class="twrap">
+  <table>
+    <thead><tr>
+      <th>Workload</th><th>Controller</th><th>Base image</th><th>Container port</th>
+      <th>K8s Service</th><th>Probes</th><th>Resources (req → limit)</th><th>Key secrets / config</th>
+    </tr></thead>
+    <tbody>
+      <tr><td>eureka-server</td><td><span class="pill dep">Deployment</span></td><td class="mono">eclipse-temurin:17-jre-alpine</td><td class="mono">8761</td><td class="mono">ClusterIP :8761</td><td class="mono">GET /actuator/health (S/L/R)</td><td class="mono">100m·256Mi → 500m·512Mi</td><td>—</td></tr>
+      <tr><td>config-server</td><td><span class="pill dep">Deployment</span></td><td class="mono">eclipse-temurin:17-jre-alpine</td><td class="mono">8888</td><td class="mono">ClusterIP :8888</td><td class="mono">GET /actuator/health (S/L/R)</td><td class="mono">100m·256Mi → 500m·512Mi</td><td>—</td></tr>
+      <tr><td>auth-service</td><td><span class="pill dep">Deployment</span></td><td class="mono">eclipse-temurin:17-jre-alpine</td><td class="mono">8081</td><td class="mono">ClusterIP :8081</td><td class="mono">GET /actuator/health (S/L/R)</td><td class="mono">200m·384Mi → 500m·512Mi</td><td>mysql-secret, eop-shared-secrets</td></tr>
+      <tr><td>employee-service</td><td><span class="pill dep">Deployment</span></td><td class="mono">eclipse-temurin:17-jre-alpine</td><td class="mono">8082</td><td class="mono">ClusterIP :8082</td><td class="mono">GET /actuator/health (S/L/R)</td><td class="mono">200m·384Mi → 500m·512Mi</td><td>eop-runtime-config, mysql-secret, eop-shared-secrets</td></tr>
+      <tr><td>workflow-service</td><td><span class="pill dep">Deployment</span></td><td class="mono">eclipse-temurin:17-jre-alpine</td><td class="mono">8083</td><td class="mono">ClusterIP :8083</td><td class="mono">GET /actuator/health (S/L/R)</td><td class="mono">200m·384Mi → 500m·512Mi</td><td>eop-runtime-config, mysql-secret, eop-shared-secrets</td></tr>
+      <tr><td>audit-service</td><td><span class="pill dep">Deployment</span></td><td class="mono">node:18-alpine</td><td class="mono">5001</td><td class="mono">ClusterIP :5001</td><td class="mono">GET /health (readiness 30s, liveness 45s)</td><td class="mono">100m·128Mi → 500m·384Mi</td><td>eop-runtime-config, eop-shared-secrets</td></tr>
+      <tr><td>api-gateway</td><td><span class="pill dep">Deployment</span></td><td class="mono">eclipse-temurin:17-jre-alpine</td><td class="mono">9000</td><td class="mono">NodePort :9000→30080</td><td class="mono">GET /actuator/health (S/L/R)</td><td class="mono">200m·384Mi → 700m·768Mi</td><td>eop-runtime-config, eop-shared-secrets</td></tr>
+      <tr><td>client</td><td><span class="pill dep">Deployment</span></td><td class="mono">nginx:1.27-alpine</td><td class="mono">8080</td><td class="mono">NodePort 80→8080, →30090</td><td class="mono">GET /healthz</td><td class="mono">50m·64Mi → 250m·128Mi</td><td>—</td></tr>
+      <tr><td>mysql</td><td><span class="pill sts">StatefulSet</span></td><td class="mono">mysql:8.0</td><td class="mono">3306</td><td class="mono">headless (ClusterIP: None) :3306</td><td class="mono">exec mysqladmin ping</td><td class="mono">not set (BestEffort)</td><td>mysql-secret · PVC 1Gi RWO</td></tr>
+      <tr><td>mongo</td><td><span class="pill sts">StatefulSet</span></td><td class="mono">mongo:7</td><td class="mono">27017</td><td class="mono">headless (ClusterIP: None) :27017</td><td class="mono">exec mongosh ping</td><td class="mono">100m·256Mi → 500m·512Mi</td><td>PVC 1Gi RWO</td></tr>
+      <tr><td>kafka</td><td><span class="pill dep">Deployment</span></td><td class="mono">apache/kafka:3.9.0</td><td class="mono">9092 (+9093 controller)</td><td class="mono">ClusterIP :9092</td><td class="mono">tcpSocket :9092</td><td class="mono">200m·512Mi → 1000m·1Gi</td><td>no PVC (KRaft, single broker)</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <footer>Generated from the repo's Jenkinsfiles, Dockerfiles, <code>k8s/*.yaml</code>, <code>platform/*.yaml</code> and <code>ansible/health-check.yml</code>. S/L/R = startup/liveness/readiness probes.</footer>
+</main>
+</body>
+</html>

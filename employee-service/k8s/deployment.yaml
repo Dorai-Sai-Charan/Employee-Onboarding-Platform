@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: employee-service, namespace: eop, labels: { app: employee-service } }
+spec:
+  replicas: 1
+  strategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  selector: { matchLabels: { app: employee-service } }
+  template:
+    metadata: { labels: { app: employee-service } }
+    spec:
+      imagePullSecrets: [{ name: dockerhub-pull-secret }]
+      containers:
+        - name: employee-service
+          image: __IMAGE__
+          ports: [{ containerPort: 8082 }]
+          envFrom: [{ configMapRef: { name: eop-runtime-config } }]
+          env:
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:mysql://mysql:3306/eop_core?createDatabaseIfNotExist=false&useSSL=false&allowPublicKeyRetrieval=true" }
+            - { name: SPRING_DATASOURCE_USERNAME, valueFrom: { secretKeyRef: { name: mysql-secret, key: username } } }
+            - { name: SPRING_DATASOURCE_PASSWORD, valueFrom: { secretKeyRef: { name: mysql-secret, key: password } } }
+            - { name: GATEWAY_INTERNAL_SECRET, valueFrom: { secretKeyRef: { name: eop-shared-secrets, key: gateway-internal-secret } } }
+          resources: { requests: { cpu: 200m, memory: 384Mi }, limits: { cpu: 500m, memory: 512Mi } }
+          startupProbe: { httpGet: { path: /actuator/health, port: 8082 }, periodSeconds: 5, timeoutSeconds: 5, failureThreshold: 60 }
+          readinessProbe: { httpGet: { path: /actuator/health, port: 8082 }, timeoutSeconds: 5, periodSeconds: 5, failureThreshold: 12 }
+          livenessProbe: { httpGet: { path: /actuator/health, port: 8082 }, timeoutSeconds: 5, periodSeconds: 10, failureThreshold: 6 }
+          securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001 }

@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: audit-service, namespace: eop, labels: { app: audit-service } }
+spec:
+  replicas: 1
+  strategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  selector: { matchLabels: { app: audit-service } }
+  template:
+    metadata: { labels: { app: audit-service } }
+    spec:
+      imagePullSecrets: [{ name: dockerhub-pull-secret }]
+      containers:
+        - name: audit-service
+          image: __IMAGE__
+          ports: [{ containerPort: 5001 }]
+          envFrom: [{ configMapRef: { name: eop-runtime-config } }]
+          env:
+            - { name: PORT, value: "5001" }
+            - { name: KAFKA_BROKERS, value: "kafka:9092" }
+            - { name: EUREKA_HOST, value: "eureka-server" }
+            - { name: EUREKA_PORT, value: "8761" }
+            - { name: GATEWAY_INTERNAL_SECRET, valueFrom: { secretKeyRef: { name: eop-shared-secrets, key: gateway-internal-secret } } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 384Mi } }
+          readinessProbe: { httpGet: { path: /health, port: 5001 }, initialDelaySeconds: 30, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: 5001 }, initialDelaySeconds: 45, periodSeconds: 10 }
+          securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true }

@@ -1,0 +1,12 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: config-server, namespace: eop, labels: { app: config-server } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: config-server } }
+  template:
+    metadata: { labels: { app: config-server } }
+    spec:
+      imagePullSecrets: [{ name: dockerhub-pull-secret }]
+      containers:
+        - { name: config-server, image: __IMAGE__, ports: [{ containerPort: 8888 }], resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: 500m, memory: 512Mi } }, startupProbe: { httpGet: { path: /actuator/health, port: 8888 }, periodSeconds: 5, timeoutSeconds: 5, failureThreshold: 60 }, readinessProbe: { httpGet: { path: /actuator/health, port: 8888 }, timeoutSeconds: 5, periodSeconds: 5, failureThreshold: 12 }, livenessProbe: { httpGet: { path: /actuator/health, port: 8888 }, timeoutSeconds: 5, periodSeconds: 10, failureThreshold: 6 }, securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001 } }

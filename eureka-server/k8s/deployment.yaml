@@ -1,0 +1,12 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: eureka-server, namespace: eop, labels: { app: eureka-server } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: eureka-server } }
+  template:
+    metadata: { labels: { app: eureka-server } }
+    spec:
+      imagePullSecrets: [{ name: dockerhub-pull-secret }]
+      containers:
+        - { name: eureka-server, image: __IMAGE__, ports: [{ containerPort: 8761 }], resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: 500m, memory: 512Mi } }, startupProbe: { httpGet: { path: /actuator/health, port: 8761 }, periodSeconds: 5, timeoutSeconds: 5, failureThreshold: 36 }, readinessProbe: { httpGet: { path: /actuator/health, port: 8761 }, periodSeconds: 5, timeoutSeconds: 5, failureThreshold: 12 }, livenessProbe: { httpGet: { path: /actuator/health, port: 8761 }, periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 6 }, securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001 } }

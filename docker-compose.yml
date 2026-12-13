@@ -1,0 +1,141 @@
+name: eop
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: eop_core
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-root}
+    ports: ["3307:3306"]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    volumes: [mysql-data:/var/lib/mysql]
+    networks: [eop]
+  mongo:
+    image: mongo:7
+    ports: ["27017:27017"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    volumes: [mongo-data:/data/db]
+    networks: [eop]
+  kafka:
+    image: bitnami/kafka:3.7
+    environment:
+      KAFKA_CFG_NODE_ID: 1
+      KAFKA_CFG_PROCESS_ROLES: broker,controller
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    ports: ["9092:9092"]
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+    networks: [eop]
+  eureka-server:
+    build: ./eureka-server
+    ports: ["8761:8761"]
+    environment: &otel-java-env
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: otlp
+      OTEL_LOGS_EXPORTER: none
+      OTEL_PROPAGATORS: tracecontext,baggage
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=compose
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://localhost:8761/actuator/health"], interval: 10s, timeout: 5s, retries: 12 }
+    networks: [eop, observability]
+  config-server:
+    build: ./config-server
+    ports: ["8888:8888"]
+    environment: *otel-java-env
+    depends_on: { eureka-server: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://localhost:8888/actuator/health"], interval: 10s, timeout: 5s, retries: 12 }
+    networks: [eop, observability]
+  auth-service:
+    build: ./auth-service
+    environment: &java-env
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      CONFIG_SERVER_URL: http://config-server:8888
+      KAFKA_BOOTSTRAP: kafka:9092
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/eop_core?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-root}
+      JWT_SECRET: ${JWT_SECRET:-compose-dev-jwt-secret-change-me-32chars}
+      GATEWAY_INTERNAL_SECRET: ${GATEWAY_INTERNAL_SECRET:-compose-dev-gateway-secret}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: otlp
+      OTEL_LOGS_EXPORTER: none
+      OTEL_PROPAGATORS: tracecontext,baggage
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=compose
+    depends_on: { mysql: { condition: service_healthy }, kafka: { condition: service_healthy }, config-server: { condition: service_healthy } }
+    networks: [eop, observability]
+  employee-service:
+    build: ./employee-service
+    environment: *java-env
+    depends_on: { auth-service: { condition: service_started } }
+    networks: [eop, observability]
+  workflow-service:
+    build: ./workflow-service
+    environment: *java-env
+    depends_on: { employee-service: { condition: service_started } }
+    networks: [eop, observability]
+  audit-service:
+    build: ./audit-service
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: otlp
+      OTEL_LOGS_EXPORTER: none
+      OTEL_PROPAGATORS: tracecontext,baggage
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=compose
+      PORT: 5001
+      MONGO_URL: mongodb://mongo:27017
+      MONGO_DB_NAME: eop_audit
+      KAFKA_BROKERS: kafka:9092
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+      GATEWAY_INTERNAL_SECRET: ${GATEWAY_INTERNAL_SECRET:-compose-dev-gateway-secret}
+    depends_on: { mongo: { condition: service_healthy }, kafka: { condition: service_healthy } }
+    networks: [eop, observability]
+  api-gateway:
+    build: ./api-gateway
+    ports: ["9000:9000"]
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8888
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:-compose-dev-jwt-secret-change-me-32chars}
+      GATEWAY_INTERNAL_SECRET: ${GATEWAY_INTERNAL_SECRET:-compose-dev-gateway-secret}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: otlp
+      OTEL_LOGS_EXPORTER: none
+      OTEL_PROPAGATORS: tracecontext,baggage
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=compose
+    depends_on: { auth-service: { condition: service_started }, employee-service: { condition: service_started }, workflow-service: { condition: service_started }, audit-service: { condition: service_started } }
+    networks: [eop, observability]
+  client:
+    build: ./client
+    ports: ["30090:8080"]
+    depends_on: [api-gateway]
+    networks: [eop]
+volumes: { mysql-data: {}, mongo-data: {} }
+networks:
+  eop: {}
+  observability:
+    external: true
+    name: eop-observability

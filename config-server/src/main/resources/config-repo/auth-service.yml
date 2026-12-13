@@ -1,0 +1,91 @@
+# Real auth-service config, served to it at runtime via
+# spring.config.import: "optional:configserver:..." in its own application.yml.
+# Mirrors auth-service/src/main/resources/application.yml exactly (minus the
+# spring.config.import line itself, which stays local - it's what tells the
+# service where to find this config-server in the first place).
+server:
+  port: 8081
+
+spring:
+  application:
+    name: auth-service
+  datasource:
+    url: jdbc:mysql://localhost:${MYSQL_PORT:3307}/eop_core?createDatabaseIfNotExist=false&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+eureka:
+  client:
+    serviceUrl:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    # See auth-service/src/main/resources/application.yml for why this is
+    # required (a real bug found via end-to-end testing: some Windows
+    # hostnames aren't valid URI hostnames, breaking Feign/LoadBalancer calls
+    # to lb://auth-service).
+    prefer-ip-address: true
+
+jwt:
+  secret: ${JWT_SECRET:dev-only-shared-secret-change-me-32chars-min}
+  expiration-ms: 28800000
+  refresh-expiration-ms: 604800000
+
+gateway:
+  internal-secret: ${GATEWAY_INTERNAL_SECRET:dev-only-internal-secret-change-me}
+
+eop:
+  seed:
+    enabled: true
+    admin-email: admin@eop.local
+    admin-password: Admin@123
+    manager-email: manager@eop.local
+    manager-password: Manager@123
+    it-email: it@eop.local
+    it-password: It@12345
+    new-hire-email: newhire@eop.local
+    new-hire-password: NewHire@123
+
+resilience4j:
+  timelimiter:
+    instances:
+      db-query:
+        timeout-duration: 3s
+      kafka-publish:
+        timeout-duration: 2s
+  retry:
+    instances:
+      kafka-publish:
+        max-attempts: 3
+        wait-duration: 500ms
+  circuitbreaker:
+    instances:
+      token-cache:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+  bulkhead:
+    instances:
+      api-calls:
+        max-concurrent-calls: 20
+        max-wait-duration: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,circuitbreakers

@@ -1,0 +1,62 @@
+---
+- name: Check Kubernetes microservice health
+  hosts: kubernetes
+  connection: local
+  gather_facts: false
+
+  vars:
+    kube_context: kind-eop-kind
+    app_namespace: eop
+
+  tasks:
+    - name: Verify the expected Kubernetes context is selected
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - config
+          - current-context
+      register: current_context
+      changed_when: false
+      failed_when: current_context.stdout | trim != kube_context
+
+    - name: Check that every Kubernetes node is Ready
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - nodes
+          - -o
+          - "jsonpath={range .items[*]}{.metadata.name}{' status='}{range .status.conditions[?(@.type=='Ready')]}{.status}{end}{'\\n'}{end}"
+      register: node_health
+      changed_when: false
+      failed_when: >-
+        node_health.stdout | trim == '' or
+        'False' in node_health.stdout or
+        'Unknown' in node_health.stdout
+
+    - name: Check that every pod in the application namespace is ready
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - pods
+          - --namespace
+          - "{{ app_namespace }}"
+          - -o
+          - "jsonpath={range .items[*]}{.metadata.name}{' phase='}{.status.phase}{' ready='}{range .status.containerStatuses[*]}{.ready}{' '}{end}{range .status.containerStatuses[*].state.waiting}{.reason}{' '}{end}{'\\n'}{end}"
+      register: pod_health
+      changed_when: false
+      failed_when: >-
+        pod_health.stdout | trim == '' or
+        'false' in pod_health.stdout or
+        'Pending' in pod_health.stdout or
+        'CrashLoopBackOff' in pod_health.stdout or
+        'ImagePullBackOff' in pod_health.stdout or
+        'ErrImagePull' in pod_health.stdout
+
+    - name: Display the health-check results
+      ansible.builtin.debug:
+        msg:
+          - "Kubernetes context: {{ current_context.stdout | trim }}"
+          - "Node health: {{ node_health.stdout_lines }}"
+          - "{{ app_namespace }} pod health: {{ pod_health.stdout_lines }}"

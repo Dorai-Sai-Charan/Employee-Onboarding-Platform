@@ -1,0 +1,96 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: employee-service
+  config:
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+  datasource:
+    # Same standalone local MySQL convention as the old server-java (port 3307,
+    # root, no password) - see docs/DB_SETUP.md.
+    url: jdbc:mysql://localhost:${MYSQL_PORT:3307}/eop_core?createDatabaseIfNotExist=false&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: employee-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    fetch-registry: true
+    register-with-eureka: true
+  instance:
+    prefer-ip-address: true
+
+feign:
+  circuitbreaker:
+    enabled: true
+  client:
+    config:
+      default:
+        connectTimeout: 3000
+        readTimeout: 5000
+
+# Must match auth-service's and api-gateway's value exactly (CONTRACTS.md §2/§3).
+gateway:
+  internal-secret: ${GATEWAY_INTERNAL_SECRET:dev-only-internal-secret-change-me}
+
+eop:
+  seed:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+# Instance names per CONTRACTS.md §9: circuitbreaker/retry named "auth-service"
+# (matches AuthServiceClient's @FeignClient name=), bulkheads split reads
+# ("api-calls") from the CSV endpoint ("batch-operations").
+resilience4j:
+  circuitbreaker:
+    instances:
+      auth-service:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        register-health-indicator: true
+  retry:
+    instances:
+      auth-service:
+        max-attempts: 3
+        wait-duration: 500ms
+  bulkhead:
+    instances:
+      batch-operations:
+        max-concurrent-calls: 5
+        max-wait-duration: 2s
+      api-calls:
+        max-concurrent-calls: 25
+        max-wait-duration: 1s

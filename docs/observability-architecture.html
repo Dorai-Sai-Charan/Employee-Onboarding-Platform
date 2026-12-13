@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Employee Onboarding Platform observability, monitoring and SRE architecture using OpenTelemetry, Prometheus, Grafana, Jaeger, Loki, Elasticsearch, Kibana, Alertmanager and Ansible.">
+  <title>EOP Observability Control Plane</title>
+  <style>
+    :root {
+      --ink:#101827; --ink-2:#18253a; --paper:#f4f7fb; --muted:#617086; --line:#d8e0ea;
+      --cyan:#16b9c5; --cyan-2:#d9f7f8; --violet:#7657e8; --violet-2:#ece8ff;
+      --orange:#ef8c42; --orange-2:#fff0df; --green:#1b9a68; --green-2:#def7ea;
+      --red:#d9485f; --red-2:#ffe5e9; --blue:#3e78d7; --blue-2:#e3efff;
+      --shadow:0 18px 50px rgba(16,24,39,.10);
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.45}
+    a{color:inherit}
+    .shell{max-width:1480px;margin:auto;padding:30px 28px 80px}
+    .hero{background:var(--ink);color:#fff;border-radius:24px;padding:42px 44px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+    .hero:after{content:"";position:absolute;width:420px;height:420px;border:1px solid rgba(22,185,197,.35);border-radius:50%;right:-130px;top:-170px;box-shadow:0 0 0 34px rgba(22,185,197,.06),0 0 0 68px rgba(22,185,197,.035)}
+    .eyebrow{font-size:.77rem;letter-spacing:.12em;text-transform:uppercase;color:#83e7eb;font-weight:750;margin-bottom:12px}
+    h1{font-size:clamp(2rem,4vw,4.3rem);line-height:1.02;letter-spacing:-.055em;max-width:900px;margin:0 0 18px}
+    .hero p{max-width:780px;color:#c8d4e3;font-size:1.05rem;margin:0}
+    .hero-meta{display:flex;flex-wrap:wrap;gap:9px;margin-top:26px;position:relative;z-index:1}
+    .chip{border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:7px 11px;color:#dbe7f5;font-size:.78rem;background:rgba(255,255,255,.07)}
+    .nav{position:sticky;top:12px;z-index:5;display:flex;gap:8px;flex-wrap:wrap;margin:18px 0;padding:9px;background:rgba(244,247,251,.88);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:14px}
+    .nav a{text-decoration:none;font-size:.82rem;color:var(--muted);padding:8px 11px;border-radius:9px}.nav a:hover,.nav a:focus{background:#fff;color:var(--ink);outline:2px solid var(--cyan)}
+    section{margin-top:42px}.section-head{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:14px}.section-head h2{font-size:1.55rem;letter-spacing:-.035em;margin:0}.section-head p{color:var(--muted);max-width:700px;margin:0;font-size:.92rem}
+    .canvas{background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 28px rgba(16,24,39,.05);padding:16px;overflow:auto}.canvas svg{display:block;min-width:1100px;width:100%;height:auto}
+    .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 0 0;color:var(--muted);font-size:.78rem}.legend span{display:inline-flex;align-items:center;gap:7px}.dot{width:11px;height:11px;border-radius:3px;display:inline-block}
+    .flow-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.flow-card{background:#fff;border:1px solid var(--line);border-top:4px solid var(--cyan);border-radius:15px;padding:18px;min-height:168px}.flow-card.trace{border-top-color:var(--violet)}.flow-card.log{border-top-color:var(--orange)}.flow-card h3{margin:0 0 9px;font-size:1.03rem}.flow-card p{color:var(--muted);font-size:.87rem;margin:0 0 12px}.flow-card code,.code{font-family:"SFMono-Regular",Consolas,monospace;background:#f0f3f7;border:1px solid #e2e7ee;border-radius:5px;padding:2px 5px;font-size:.76rem}.path{font-family:ui-monospace,Consolas,monospace;font-size:.78rem;color:var(--ink-2);line-height:1.8}
+    .grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}.panel{background:#fff;border:1px solid var(--line);border-radius:15px;padding:19px}.panel h3{margin:0 0 10px;font-size:1.03rem}.panel p{color:var(--muted);font-size:.88rem;margin:0 0 12px}.panel ul{margin:0;padding-left:19px;color:var(--muted);font-size:.86rem}.panel li{margin:5px 0}
+    .service-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);font-size:.82rem}.service-table th,.service-table td{text-align:left;padding:10px 11px;border-bottom:1px solid var(--line);vertical-align:top}.service-table th{background:var(--ink-2);color:#fff;font-weight:700}.service-table tr:last-child td{border-bottom:0}.service-table code{font-family:ui-monospace,Consolas,monospace;font-size:.75rem;color:var(--blue)}
+    .callout{border-left:5px solid var(--cyan);background:var(--cyan-2);padding:15px 17px;border-radius:10px;color:#164d54;font-size:.9rem}.callout strong{color:#0a3840}.warn{border-left-color:var(--orange);background:var(--orange-2);color:#704518}
+    .checks{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.check{background:#fff;border:1px solid var(--line);border-radius:13px;padding:15px}.check b{display:block;font-size:1.25rem;margin-bottom:3px}.check span{color:var(--muted);font-size:.8rem}
+    pre{background:#101827;color:#d8e8f5;border-radius:12px;padding:16px;overflow:auto;font-size:.78rem;line-height:1.55}footer{margin-top:48px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:.78rem}
+    @media(max-width:900px){.flow-grid,.grid-2{grid-template-columns:1fr}.checks{grid-template-columns:repeat(2,1fr)}.hero{padding:32px 25px}.shell{padding:18px 14px 60px}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+  </style>
+</head>
+<body>
+<main class="shell">
+  <header class="hero">
+    <div class="eyebrow">Employee Onboarding Platform / observability architecture</div>
+    <h1>Operational visibility for the Employee Onboarding Platform</h1>
+    <p>This presentation shows how the running platform turns one business request into measurable metrics, correlated traces, searchable logs and actionable reliability evidence through OpenTelemetry, Prometheus, Grafana, Jaeger, Loki, Elasticsearch, Kibana, Alertmanager and Ansible.</p>
+    <div class="hero-meta"><span class="chip">Kubernetes: kind-eop-kind</span><span class="chip">Runtime namespace: eop</span><span class="chip">Telemetry namespace: observability</span><span class="chip">OTLP: 4317 gRPC / 4318 HTTP</span><span class="chip">Grafana: 13001</span></div>
+  </header>
+
+  <nav class="nav" aria-label="Architecture sections"><a href="#overview">Signal map</a><a href="#flow">End-to-end flow</a><a href="#topology">Runtime topology</a><a href="#tools">Tools &amp; destinations</a><a href="#metrics">Metrics model</a><a href="#logs">Log model</a><a href="#sre">SRE control loop</a><a href="#demo">Presentation</a></nav>
+
+  <section id="overview">
+    <div class="section-head"><div><h2>The observability control plane</h2><p>Application code stays focused on onboarding. The telemetry plane observes it without becoming part of the business request path.</p></div></div>
+    <div class="canvas">
+      <svg viewBox="0 0 1320 640" role="img" aria-label="Architecture diagram showing application workloads sending metrics, traces, and logs through OpenTelemetry Collector to Prometheus, Jaeger, Loki, Elasticsearch, Grafana, Kibana and Alertmanager.">
+        <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <style>.box{fill:#fff;stroke:#d8e0ea;stroke-width:1.5}.app{fill:#e3efff;stroke:#3e78d7}.otel{fill:#d9f7f8;stroke:#16b9c5}.met{fill:#e3efff;stroke:#3e78d7}.tr{fill:#ece8ff;stroke:#7657e8}.lg{fill:#fff0df;stroke:#ef8c42}.sre{fill:#def7ea;stroke:#1b9a68}.tx{font:700 14px Inter,Arial;fill:#101827}.sm{font:11px Inter,Arial;fill:#617086}.edge{font:600 10px Inter,Arial;fill:#617086}.line{fill:none;stroke:#91a0b2;stroke-width:1.6;marker-end:url(#arrow)}.metric{stroke:#3e78d7}.trace{stroke:#7657e8}.log{stroke:#ef8c42}.health{stroke:#1b9a68;stroke-dasharray:5 4}</style>
+        <rect class="box" x="25" y="25" width="1270" height="590" rx="18"/>
+        <text class="tx" x="55" y="58">namespace: eop — application workloads</text>
+        <rect class="app" x="55" y="90" width="350" height="170" rx="12"/><text class="tx" x="80" y="122">Microservices</text><text class="sm" x="80" y="147">api-gateway · auth · employee</text><text class="sm" x="80" y="166">workflow · eureka · config</text><text class="sm" x="80" y="185">audit-service · client</text><text class="sm" x="80" y="218">Java: OTEL Java agent 2.5.0</text><text class="sm" x="80" y="237">Node: OTEL Node SDK + custom metrics</text>
+        <rect class="app" x="55" y="300" width="350" height="145" rx="12"/><text class="tx" x="80" y="332">Dependencies</text><text class="sm" x="80" y="357">MySQL · MongoDB · Kafka</text><text class="sm" x="80" y="378">JDBC/Mongo/Kafka client spans</text><text class="sm" x="80" y="399">container stdout/stderr logs</text><text class="sm" x="80" y="420">Kubernetes probes and pod state</text>
+        <rect class="otel" x="485" y="175" width="350" height="230" rx="15"/><text class="tx" x="660" y="210" text-anchor="middle">OpenTelemetry Collector</text><text class="sm" x="660" y="234" text-anchor="middle">DaemonSet / namespace observability</text><text class="sm" x="660" y="265" text-anchor="middle">OTLP receivers: 4317 / 4318</text><text class="sm" x="660" y="290" text-anchor="middle">filelog receivers for eop containers</text><text class="sm" x="660" y="315" text-anchor="middle">memory limiter → resource labels → batch</text><text class="sm" x="660" y="349" text-anchor="middle">Prometheus exporter: 8889</text><text class="sm" x="660" y="370" text-anchor="middle">Loki + Elasticsearch + Jaeger exporters</text>
+        <path class="line metric" d="M405 125C440 125 450 230 485 235"/><text class="edge" x="428" y="160">metrics</text><path class="line trace" d="M405 170C445 170 450 260 485 270"/><text class="edge" x="425" y="198">traces</text><path class="line log" d="M405 220C445 220 450 310 485 310"/><text class="edge" x="430" y="245">OTLP logs</text><path class="line log" d="M405 380C450 380 450 350 485 350"/><text class="edge" x="420" y="370">filelog</text>
+        <rect class="met" x="940" y="75" width="300" height="90" rx="12"/><text class="tx" x="1090" y="108" text-anchor="middle">Prometheus</text><text class="sm" x="1090" y="132" text-anchor="middle">OTEL metric storage + PromQL</text><text class="sm" x="1090" y="150" text-anchor="middle">Grafana metrics + alert rules</text>
+        <rect class="tr" x="940" y="195" width="300" height="90" rx="12"/><text class="tx" x="1090" y="228" text-anchor="middle">Jaeger</text><text class="sm" x="1090" y="252" text-anchor="middle">distributed trace storage/UI</text><text class="sm" x="1090" y="270" text-anchor="middle">Grafana trace exploration</text>
+        <rect class="lg" x="940" y="315" width="300" height="90" rx="12"/><text class="tx" x="1090" y="348" text-anchor="middle">Loki</text><text class="sm" x="1090" y="372" text-anchor="middle">labelled operational logs</text><text class="sm" x="1090" y="390" text-anchor="middle">Grafana Explore / live logs</text>
+        <rect class="lg" x="940" y="435" width="300" height="90" rx="12"/><text class="tx" x="1090" y="468" text-anchor="middle">Elasticsearch → Kibana</text><text class="sm" x="1090" y="492" text-anchor="middle">full-text log investigation</text><text class="sm" x="1090" y="510" text-anchor="middle">data view: eop-logs*</text>
+        <path class="line metric" d="M835 230L940 120"/><text class="edge" x="865" y="165">metrics</text><path class="line trace" d="M835 270L940 240"/><text class="edge" x="870" y="250">traces</text><path class="line log" d="M835 320L940 360"/><text class="edge" x="865" y="345">logs</text><path class="line log" d="M835 355L940 470"/><text class="edge" x="865" y="425">logs</text>
+        <rect class="sre" x="485" y="480" width="350" height="90" rx="12"/><text class="tx" x="660" y="514" text-anchor="middle">SRE automation</text><text class="sm" x="660" y="538" text-anchor="middle">Prometheus → Alertmanager</text><text class="sm" x="660" y="556" text-anchor="middle">Ansible → read-only Kubernetes validation</text><path class="line health" d="M485 525L405 425"/><text class="edge" x="420" y="485">health evidence</text>
+        <rect class="box" x="940" y="555" width="300" height="40" rx="10"/><text class="sm" x="1090" y="580" text-anchor="middle">Grafana unified view: metrics · logs · traces</text>
+        <path class="line metric" d="M1090 165L1090 555"/><path class="line trace" d="M1130 285L1130 555"/><path class="line log" d="M1170 405L1170 555"/>
+      </svg>
+    </div>
+    <div class="legend"><span><i class="dot" style="background:var(--blue)"></i>metrics</span><span><i class="dot" style="background:var(--violet)"></i>traces</span><span><i class="dot" style="background:var(--orange)"></i>logs</span><span><i class="dot" style="background:var(--green)"></i>SRE health/alerts</span></div>
+  </section>
+
+  <section id="flow">
+    <div class="section-head"><div><h2>Telemetry generated by an employee action</h2><p>When HR creates an employee, the request crosses the platform and produces the metrics, trace spans and log records shown in the presentation.</p></div></div>
+    <div class="canvas">
+      <svg viewBox="0 0 1320 410" role="img" aria-label="Employee creation request flows from browser through client and API Gateway to employee service, auth service, MySQL and Kafka, then audit service and MongoDB. At the same time OpenTelemetry emits metrics, traces and logs to the Collector, which routes them to Prometheus, Jaeger, Loki and Elasticsearch.">
+        <defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <style>.n{fill:#fff;stroke:#d8e0ea}.n2{fill:#e3efff;stroke:#3e78d7}.n3{fill:#d9f7f8;stroke:#16b9c5}.n4{fill:#def7ea;stroke:#1b9a68}.tt{font:700 12px Inter,Arial;fill:#101827}.ss{font:10px Inter,Arial;fill:#617086}.ar{fill:none;stroke:#6e7d90;stroke-width:1.5;marker-end:url(#flow-arrow)}.dash{stroke-dasharray:5 4}.m{stroke:#3e78d7}.l{stroke:#ef8c42}.trc{stroke:#7657e8}.h{stroke:#1b9a68}</style>
+        <rect class="n" x="20" y="20" width="1280" height="370" rx="16"/><text class="tt" x="48" y="50">Business path + telemetry side-channel</text>
+        <rect class="n2" x="55" y="90" width="145" height="62" rx="9"/><text class="tt" x="127" y="115" text-anchor="middle">HR browser</text><text class="ss" x="127" y="134" text-anchor="middle">creates employee</text>
+        <rect class="n2" x="245" y="90" width="145" height="62" rx="9"/><text class="tt" x="317" y="115" text-anchor="middle">client / nginx</text><text class="ss" x="317" y="134" text-anchor="middle">NodePort :30090</text>
+        <rect class="n2" x="435" y="90" width="145" height="62" rx="9"/><text class="tt" x="507" y="115" text-anchor="middle">api-gateway</text><text class="ss" x="507" y="134" text-anchor="middle">NodePort :30080</text>
+        <rect class="n2" x="625" y="90" width="145" height="62" rx="9"/><text class="tt" x="697" y="115" text-anchor="middle">employee-service</text><text class="ss" x="697" y="134" text-anchor="middle">Feign → auth</text>
+        <rect class="n2" x="815" y="90" width="145" height="62" rx="9"/><text class="tt" x="887" y="115" text-anchor="middle">auth-service</text><text class="ss" x="887" y="134" text-anchor="middle">creates login</text>
+        <rect class="n4" x="1005" y="90" width="120" height="62" rx="9"/><text class="tt" x="1065" y="115" text-anchor="middle">MySQL</text><text class="ss" x="1065" y="134" text-anchor="middle">users + employees</text>
+        <rect class="n" x="1170" y="90" width="100" height="62" rx="9"/><text class="tt" x="1220" y="115" text-anchor="middle">Kafka</text><text class="ss" x="1220" y="134" text-anchor="middle">eop-events</text>
+        <path class="ar" d="M200 121L245 121"/><path class="ar" d="M390 121L435 121"/><path class="ar" d="M580 121L625 121"/><path class="ar" d="M770 121L815 121"/><path class="ar" d="M960 121L1005 121"/><path class="ar l" d="M770 150C900 210 1070 205 1170 150"/><text class="ss" x="940" y="203">publishes CREDENTIAL_EMAIL + AUDIT_LOG</text>
+        <rect class="n4" x="1005" y="230" width="120" height="62" rx="9"/><text class="tt" x="1065" y="255" text-anchor="middle">MongoDB</text><text class="ss" x="1065" y="274" text-anchor="middle">auditlogs + notifications</text>
+        <rect class="n2" x="1170" y="230" width="100" height="62" rx="9"/><text class="tt" x="1220" y="255" text-anchor="middle">audit-service</text><text class="ss" x="1220" y="274" text-anchor="middle">consumer</text>
+        <path class="ar" d="M1170 261L1125 261"/><path class="ar" d="M1170 121C1260 155 1280 200 1260 230"/><text class="ss" x="1185" y="185">consumes</text>
+        <rect class="n3" x="70" y="330" width="370" height="38" rx="9"/><text class="tt" x="255" y="354" text-anchor="middle">OTLP metrics + traces + app/log signals</text>
+        <rect class="n3" x="475" y="330" width="370" height="38" rx="9"/><text class="tt" x="660" y="354" text-anchor="middle">OpenTelemetry Collector</text>
+        <rect class="n" x="880" y="330" width="380" height="38" rx="9"/><text class="tt" x="1070" y="354" text-anchor="middle">Prometheus · Jaeger · Loki · Elasticsearch/Kibana</text>
+        <path class="ar dash m" d="M507 152C470 220 380 285 300 330"/><path class="ar dash trc" d="M697 152C670 220 640 280 660 330"/><path class="ar dash l" d="M1220 292C1120 320 900 335 845 349"/><path class="ar m" d="M845 349L880 349"/>
+      </svg>
+    </div>
+  </section>
+
+  <section id="topology">
+    <div class="section-head"><div><h2>Runtime topology at a glance</h2><p>Namespaces keep runtime and telemetry resources separate. Deployments run stateless workloads; StatefulSets own persistent identity and storage.</p></div></div>
+    <div class="grid-2">
+      <div class="panel"><h3><span class="pill dep">eop</span> Application namespace</h3><p>Business workload inventory.</p><ul><li>Deployments: api-gateway, auth, employee, workflow, audit, Eureka, Config, client</li><li>StatefulSets: mysql-0 and mongo-0</li><li>Deployment: Kafka in KRaft mode</li><li>Services: NodePort for client/gateway; ClusterIP for internal services; headless services for databases</li><li>Data: MySQL and MongoDB PVCs; Kafka has no PVC in this demo</li></ul></div>
+      <div class="panel"><h3><span class="pill sts">observability</span> Telemetry namespace</h3><p>Collection, storage, visualization and alerting.</p><ul><li>OTEL Collector: DaemonSet, OTLP 4317/4318, exporter 8889, filelog input</li><li>Prometheus: PromQL storage and alert evaluation</li><li>Grafana: Prometheus, Loki, Jaeger and Elasticsearch data sources</li><li>Jaeger: distributed trace UI and OTLP receiver</li><li>Loki: labelled operational log store</li><li>Elasticsearch/Kibana: full-text log investigation</li><li>Alertmanager: grouping and routing for Prometheus alerts</li></ul></div>
+    </div>
+  </section>
+
+  <section id="tools">
+    <div class="section-head"><div><h2>Observability tools and responsibilities</h2><p>These are the operational surfaces presented during the demonstration and the role each one plays in the platform.</p></div></div>
+    <div class="twrap"><table><thead><tr><th>Component</th><th>Role</th><th>Internal endpoint</th><th>Demo access</th></tr></thead><tbody>
+      <tr><td><b>OTEL Collector</b></td><td>Receive, normalize, batch and route telemetry</td><td class="mono">otel-collector.observability:4318</td><td class="mono">kubectl logs -n observability daemonset/otel-collector</td></tr>
+      <tr><td><b>Prometheus</b></td><td>Metrics storage, PromQL, alert rules</td><td class="mono">prometheus:9090</td><td class="mono">localhost:19090</td></tr>
+      <tr><td><b>Grafana</b></td><td>Unified metrics, logs and traces dashboards</td><td class="mono">grafana:3000</td><td class="mono">localhost:13001</td></tr>
+      <tr><td><b>Jaeger</b></td><td>Distributed trace storage and search</td><td class="mono">jaeger:4317 / :16686</td><td class="mono">localhost:16686</td></tr>
+      <tr><td><b>Loki</b></td><td>Operational logs for fast label-based search</td><td class="mono">loki:3100</td><td class="mono">Grafana Explore → Loki</td></tr>
+      <tr><td><b>Elasticsearch</b></td><td>Full-text log index and investigation backend</td><td class="mono">elasticsearch:9200</td><td class="mono">localhost:19200 (optional)</td></tr>
+      <tr><td><b>Kibana</b></td><td>Elasticsearch log search UI</td><td class="mono">kibana:5601</td><td class="mono">localhost:5601</td></tr>
+      <tr><td><b>Alertmanager</b></td><td>Group, deduplicate and route alerts</td><td class="mono">alertmanager:9093</td><td class="mono">localhost:9093</td></tr>
+      <tr><td><b>Ansible</b></td><td>Read-only Kubernetes and observability health validation</td><td class="mono">local WSL connection</td><td class="mono">ansible-playbook ...</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section id="metrics">
+    <div class="section-head"><div><h2>Metrics model and dashboard vocabulary</h2><p>OTLP metrics are exported by the Collector to Prometheus. The Prometheus <code>up</code> query only shows scrape targets — application metrics are identified by <code>exported_job</code> in this exporter configuration.</p></div></div>
+    <div class="callout"><strong>Presentation point:</strong> application metrics arrive through OTLP and are exposed by the Collector's Prometheus exporter. Therefore, <code>up</code> shows the Collector and Prometheus scrape targets, while <code>count by (exported_job)(http_server_request_duration_seconds_count)</code> demonstrates application telemetry.</div>
+    <div class="twrap" style="margin-top:14px"><table class="service-table"><thead><tr><th>Workload</th><th>Signals / metrics shown</th><th>PromQL examples</th></tr></thead><tbody>
+      <tr><td><b>All Java services</b><br><code>api-gateway, auth, employee, workflow, Eureka, Config</code></td><td>Traffic, HTTP status, p95/p99 latency, JVM heap, JVM CPU, threads, process memory, HTTP client latency</td><td><code>http_server_request_duration_seconds_*</code><br><code>jvm_memory_used_bytes</code><br><code>jvm_thread_count</code><br><code>process_resident_memory_bytes</code></td></tr>
+      <tr><td><b>employee-service</b></td><td>Employee creation/update traffic, auth Feign calls, MySQL client metrics, Kafka producer activity</td><td><code>sum by(exported_job)(rate(http_server_request_duration_seconds_count[5m]))</code><br><code>rate(kafka_producer_record_send_total[5m])</code></td></tr>
+      <tr><td><b>workflow-service</b></td><td>Task, approval, dashboard and access-request traffic; Feign and Kafka activity</td><td><code>histogram_quantile(0.95,...)</code><br><code>rate(kafka_producer_record_error_total[5m])</code></td></tr>
+      <tr><td><b>audit-service</b></td><td>Node HTTP metrics, Kafka consumer behavior, MongoDB client activity, notification and audit counters</td><td><code>eop_http_requests_total</code><br><code>eop_notifications_processed_total</code><br><code>eop_audit_logs_created_total</code></td></tr>
+      <tr><td><b>client</b></td><td>Static Nginx access/error logs and availability; browser RUM is not currently instrumented</td><td><code>{job="eop-kubernetes", service_name="client"}</code></td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section id="logs">
+    <div class="section-head"><div><h2>Live log path</h2><p>Kubernetes container output is collected by per-service OTEL filelog receivers, labelled with <code>service.name</code>, and displayed in the dedicated Grafana live-log panels.</p></div></div>
+    <div class="flow-grid">
+      <div class="flow-card log"><h3>1 · Container stdout/stderr</h3><p>Each pod writes application output to the Kubernetes container log path.</p><div class="path">/var/log/containers/*.log</div></div>
+      <div class="flow-card log"><h3>2 · OTEL filelog receivers</h3><p>Separate receiver globs label the service.</p><div class="path">*_eop_auth-service-*.log<br>*_eop_employee-service-*.log<br>*_eop_audit-service-*.log</div></div>
+      <div class="flow-card log"><h3>3 · Grafana panels</h3><p>Grafana refreshes Loki queries continuously while new records arrive.</p><div class="path">{job="eop-kubernetes", service_name="auth-service"}</div></div>
+    </div>
+    <div class="callout warn" style="margin-top:14px"><strong>Live view:</strong> the panels update as services write new records. The presentation generates controlled application traffic and an employee-creation event so the log streams remain visible while the audience watches.</div>
+  </section>
+
+  <section id="sre">
+    <div class="section-head"><div><h2>SRE control loop</h2><p>Reliability is enforced at multiple points: build safety, rollout safety, runtime health, telemetry alerting and independent verification.</p></div></div>
+    <div class="canvas">
+      <svg viewBox="0 0 1320 360" role="img" aria-label="SRE control loop: Jenkins tests and scans code, Kubernetes applies immutable images and verifies rollouts, probes control traffic and restarts unhealthy containers, OpenTelemetry and Prometheus measure health, Alertmanager routes alerts, and Ansible independently validates node and pod health. SLOs and error budgets guide the response.">
+        <defs><marker id="sre-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <style>.sb{fill:#fff;stroke:#d8e0ea}.st{font:700 13px Inter,Arial;fill:#101827}.ss{font:10.5px Inter,Arial;fill:#617086}.sl{fill:none;stroke:#1b9a68;stroke-width:1.7;marker-end:url(#sre-arrow)}.sl2{fill:none;stroke:#7657e8;stroke-width:1.7;stroke-dasharray:5 4;marker-end:url(#sre-arrow)}.pill{fill:#def7ea;stroke:#1b9a68}</style>
+        <rect class="sb" x="20" y="20" width="1280" height="320" rx="16"/>
+        <rect class="sb" x="55" y="100" width="170" height="100" rx="11"/><text class="st" x="140" y="130" text-anchor="middle">Jenkins</text><text class="ss" x="140" y="151" text-anchor="middle">gitleaks · tests</text><text class="ss" x="140" y="168" text-anchor="middle">build · push · rollout</text>
+        <rect class="sb" x="285" y="100" width="190" height="100" rx="11"/><text class="st" x="380" y="130" text-anchor="middle">Kubernetes</text><text class="ss" x="380" y="151" text-anchor="middle">immutable tag + rolling update</text><text class="ss" x="380" y="168" text-anchor="middle">rollback history</text>
+        <rect class="sb" x="535" y="100" width="190" height="100" rx="11"/><text class="st" x="630" y="130" text-anchor="middle">Probes + Services</text><text class="ss" x="630" y="151" text-anchor="middle">startup · readiness · liveness</text><text class="ss" x="630" y="168" text-anchor="middle">traffic only to Ready pods</text>
+        <rect class="sb" x="785" y="100" width="190" height="100" rx="11"/><text class="st" x="880" y="130" text-anchor="middle">OTEL + Prometheus</text><text class="ss" x="880" y="151" text-anchor="middle">golden signals + custom SLIs</text><text class="ss" x="880" y="168" text-anchor="middle">alert rules</text>
+        <rect class="sb" x="1035" y="100" width="220" height="100" rx="11"/><text class="st" x="1145" y="130" text-anchor="middle">Alertmanager / Ansible</text><text class="ss" x="1145" y="151" text-anchor="middle">route alerts · verify cluster</text><text class="ss" x="1145" y="168" text-anchor="middle">read-only evidence</text>
+        <line class="sl" x1="225" y1="150" x2="285" y2="150"/><line class="sl" x1="475" y1="150" x2="535" y2="150"/><line class="sl" x1="725" y1="150" x2="785" y2="150"/><line class="sl" x1="975" y1="150" x2="1035" y2="150"/>
+        <rect class="pill" x="250" y="250" width="820" height="45" rx="22"/><text class="st" x="660" y="278" text-anchor="middle">SLO target → SLI measurement → error budget → reliability decision</text>
+        <path class="sl2" d="M1145 200C1145 230 1060 252 1070 272"/><path class="sl2" d="M250 272C240 235 150 220 140 200"/>
+      </svg>
+    </div>
+    <div class="grid-2" style="margin-top:14px"><div class="panel"><h3>Implemented controls</h3><ul><li>Kubernetes startup/readiness/liveness probes</li><li>Jenkins tests, Gitleaks, image tags and rollout verification</li><li>Prometheus alerts: target down, 5xx, p95 latency, Collector memory</li><li>Alertmanager grouping/routing</li><li>Ansible read-only node/pod/observability checks</li><li>Grafana dashboards and OTEL metric/log/trace correlation</li></ul></div><div class="panel"><h3>Demo SRE targets</h3><ul><li>Availability SLO: 99%</li><li>API p95 latency: below 500 ms</li><li>Employee creation success: 99%</li><li>Notification processing success: 99%</li><li>Error budget: 1% for a 99% SLO</li><li>External Slack/email receivers and automated burn-rate rules are production extensions</li></ul></div></div>
+  </section>
+
+  <section id="demo">
+    <div class="section-head"><div><h2>Presentation sequence</h2><p>A concise, defensible flow for the evaluation demo.</p></div></div>
+    <div class="checks"><div class="check"><b>01</b><span>Show Jenkins build, image tag and Kubernetes rollout.</span></div><div class="check"><b>02</b><span>Show Ansible output: <code>changed=0 failed=0</code>.</span></div><div class="check"><b>03</b><span>Open Grafana metrics and the EOP service selector.</span></div><div class="check"><b>04</b><span>Create an employee and watch request metrics change.</span></div><div class="check"><b>05</b><span>Open Jaeger and show the cross-service trace.</span></div><div class="check"><b>06</b><span>Open per-service Loki panels and Kibana log search.</span></div><div class="check"><b>07</b><span>Show Prometheus alert rules and Alertmanager.</span></div><div class="check"><b>08</b><span>Explain SLO, SLI and error-budget decisions.</span></div></div>
+    <pre><code># Evidence shown during the presentation
+kubectl get pods -n eop
+kubectl get pods -n observability
+ansible-playbook -i ansible/inventory.ini ansible/health-check.yml
+
+# Controlled traffic used to keep the live panels populated
+while true; do curl -s -o /dev/null http://localhost:30090/healthz; sleep 5; done
+
+# Application metrics evidence: OTLP → Collector → Prometheus
+# Query: count by (exported_job) (http_server_request_duration_seconds_count)</code></pre>
+  </section>
+
+  <footer>Generated for the Employee Onboarding and Access Provisioning Platform. This view describes the Kubernetes/WLS observability implementation; the root application Compose path remains optional and is not the primary runtime.</footer>
+</main>
+</body>
+</html>

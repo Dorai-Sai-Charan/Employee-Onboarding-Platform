@@ -1,0 +1,117 @@
+groups:
+  - name: eop-availability
+    rules:
+      - alert: ObservabilityTargetDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus target {{ $labels.job }} is down"
+          description: "Prometheus cannot scrape {{ $labels.instance }}."
+
+      - alert: HighHttp5xxRate
+        expr: |
+          sum by (exported_job) (
+            rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])
+          )
+          /
+          clamp_min(
+            sum by (exported_job) (
+              rate(http_server_request_duration_seconds_count[5m])
+            ),
+            1e-9
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP 5xx rate for {{ $labels.exported_job }}"
+          description: "HTTP 5xx responses exceed 5% for five minutes."
+
+  - name: eop-latency
+    rules:
+      - alert: HighHttpP95Latency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, exported_job) (
+              rate(http_server_request_duration_seconds_bucket[5m])
+            )
+          ) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP p95 latency for {{ $labels.exported_job }}"
+          description: "HTTP p95 latency is above 500ms for five minutes."
+
+  - name: eop-saturation
+    rules:
+      - alert: CollectorMemoryPressure
+        expr: process_resident_memory_bytes{job="otel-collector"} > 536870912
+        for: 5m
+        labels:
+          severity: warning
+          itsm_priority: "3"
+        annotations:
+          summary: "OpenTelemetry Collector memory is high"
+          description: "Collector resident memory is above 512MiB."
+
+  - name: eop-demo-itsm
+    rules:
+      - alert: EOPDemoServiceDown
+        expr: eop_demo_service_up{service_name="workflow-service"} == 0
+        for: 10s
+        labels:
+          severity: critical
+          itsm_priority: "1"
+          service_name: workflow-service
+        annotations:
+          summary: "EOP workflow service is unavailable"
+          description: "Synthetic P1 scenario: workflow-service availability is zero."
+
+      - alert: EOPDemoHttp500Rate
+        expr: eop_demo_http_5xx_rate{service_name="workflow-service"} > 0.05
+        for: 10s
+        labels:
+          severity: warning
+          itsm_priority: "2"
+          service_name: workflow-service
+        annotations:
+          summary: "EOP workflow service HTTP 500 rate is high"
+          description: "Synthetic P2 scenario: HTTP 500 ratio is above 5%."
+
+      - alert: EOPDemoHighLatency
+        expr: eop_demo_p95_latency_seconds{service_name="workflow-service"} > 0.5
+        for: 10s
+        labels:
+          severity: warning
+          itsm_priority: "3"
+          service_name: workflow-service
+        annotations:
+          summary: "EOP workflow service latency is high"
+          description: "Synthetic P3 scenario: workflow p95 latency is above 500ms."
+
+      - alert: EOPDemoWorkflowBacklog
+        expr: eop_demo_workflow_backlog{service_name="workflow-service"} > 50
+        for: 10s
+        labels:
+          severity: info
+          itsm_priority: "4"
+          service_name: workflow-service
+        annotations:
+          summary: "EOP workflow backlog is above threshold"
+          description: "Synthetic P4 scenario: pending onboarding tasks exceed 50."
+
+      - alert: EOPDemoChangeCandidate
+        expr: eop_demo_workflow_backlog{service_name="workflow-service"} > 80
+        for: 10s
+        labels:
+          severity: warning
+          itsm_priority: "3"
+          service_name: workflow-service
+          itsm_change: "true"
+          change_type: normal
+        annotations:
+          summary: "EOP workflow capacity remediation is required"
+          description: "Recurring workflow backlog requires a normal capacity change after Problem review."

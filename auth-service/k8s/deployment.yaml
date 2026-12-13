@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  labels:
+    app: auth-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: auth-service
+  template:
+    metadata:
+      labels:
+        app: auth-service
+    spec:
+      imagePullSecrets:
+        - name: dockerhub-pull-secret
+      containers:
+        - name: auth-service
+          # __IMAGE__ is substituted by the Jenkinsfile's Deploy stage
+          image: __IMAGE__
+          ports:
+            - containerPort: 8081
+          env:
+            - name: EUREKA_URL
+              value: "http://eureka-server:8761/eureka/"
+            - name: CONFIG_SERVER_URL
+              value: "http://config-server:8888"
+            - name: KAFKA_BOOTSTRAP
+              value: "kafka:9092"
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:mysql://mysql:3306/eop_core?createDatabaseIfNotExist=false&useSSL=false&allowPublicKeyRetrieval=true"
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-secret
+                  key: username
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-secret
+                  key: password
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: eop-shared-secrets
+                  key: jwt-secret
+            - name: GATEWAY_INTERNAL_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: eop-shared-secrets
+                  key: gateway-internal-secret
+          resources:
+            requests:
+              cpu: 200m
+              memory: 384Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 6
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            timeoutSeconds: 5
+            periodSeconds: 5
+            failureThreshold: 12

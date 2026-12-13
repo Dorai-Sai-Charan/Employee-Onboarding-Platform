@@ -1,0 +1,163 @@
+server:
+  port: 9000
+
+spring:
+  application:
+    name: api-gateway
+  config:
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+  cloud:
+    # Bounds every config-server fetch attempt to 2s instead of whatever the
+    # HTTP client's default timeout is (found via end-to-end testing to be
+    # long enough that a config-server under load - e.g. several other
+    # services cold-starting at once on a modest dev machine - can stall this
+    # service's startup by several MINUTES before the "optional:" prefix lets
+    # it fall back to this file's own local values, which are already
+    # complete). Safe to keep short: on failure this service just uses the
+    # values already in this file, same as if config-server didn't exist.
+    config:
+      request-connect-timeout: 2000
+      request-read-timeout: 2000
+    gateway:
+      # Route order matters - Spring Cloud Gateway evaluates routes top-to-bottom, first
+      # match wins. workflow-employee-subresources MUST precede employee-service or
+      # /api/employees/5/tasks would incorrectly land on employee-service.
+      routes:
+        - id: workflow-employee-subresources   # -> workflow-service (:8083)
+          uri: lb://workflow-service
+          predicates:
+            - Path=/api/employees/*/tasks/**,/api/employees/*/approvals/**,/api/employees/*/access-requests/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: workflowServiceCB
+                fallbackUri: forward:/fallback/workflow-service
+
+        - id: workflow-service                 # -> workflow-service (:8083)
+          uri: lb://workflow-service
+          predicates:
+            - Path=/api/tasks/**,/api/approvals/**,/api/access-requests/**,/api/dashboard/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: workflowServiceCB
+                fallbackUri: forward:/fallback/workflow-service
+
+        - id: employee-service                 # -> employee-service (:8082)
+          uri: lb://employee-service
+          predicates:
+            - Path=/api/employees/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: employeeServiceCB
+                fallbackUri: forward:/fallback/employee-service
+
+        - id: auth-service                     # -> auth-service (:8081)
+          uri: lb://auth-service
+          predicates:
+            - Path=/api/auth/**,/api/users/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: authServiceCB
+                fallbackUri: forward:/fallback/auth-service
+
+        - id: audit-service                    # -> audit-service (Node, :5001)
+          uri: lb://audit-service
+          predicates:
+            - Path=/audit-api/**
+          filters:
+            - RewritePath=/audit-api/(?<seg>.*), /api/${seg}
+            - name: CircuitBreaker
+              args:
+                name: auditServiceCB
+                fallbackUri: forward:/fallback/audit-service
+
+      globalcors:
+        cors-configurations:
+          "[/**]":
+            allowedOrigins:
+              - "http://localhost:30090" # kind NodePort frontend
+              - "http://127.0.0.1:30090" # kind NodePort frontend via loopback IP
+              - "http://localhost:8000"   # Apache-served production build
+              - "http://localhost:5173"   # Vite dev server (client/.env.development points here)
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+
+eureka:
+  client:
+    serviceUrl:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+# Shared with auth-service - tokens minted there must validate here.
+jwt:
+  secret: ${JWT_SECRET:dev-only-shared-secret-change-me-32chars-min}
+
+# Shared with every downstream service - proves a request actually came through the gateway.
+gateway:
+  internal-secret: ${GATEWAY_INTERNAL_SECRET:dev-only-internal-secret-change-me}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway,circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      authServiceCB:
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 15000
+        permittedNumberOfCallsInHalfOpenState: 5
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+      employeeServiceCB:
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 15000
+        permittedNumberOfCallsInHalfOpenState: 5
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+      workflowServiceCB:
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 15000
+        permittedNumberOfCallsInHalfOpenState: 5
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+      auditServiceCB:
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30000
+        permittedNumberOfCallsInHalfOpenState: 5
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+  timelimiter:
+    instances:
+      authServiceCB:
+        timeoutDuration: 4s
+        cancelRunningFuture: true
+      employeeServiceCB:
+        timeoutDuration: 4s
+        cancelRunningFuture: true
+      workflowServiceCB:
+        timeoutDuration: 4s
+        cancelRunningFuture: true
+      auditServiceCB:
+        timeoutDuration: 5s
+        cancelRunningFuture: true
